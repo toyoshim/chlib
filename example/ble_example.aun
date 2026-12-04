@@ -1,0 +1,112 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use ble_hid_peripheral::*;
+use ch559::*;
+use serial::*;
+use timer3::*;
+use usb_host::*;
+
+const BLE_PASSKEY: u32 = 738291u32;
+const APPEARANCE_KEYBOARD: u16 = 0x03C1u16;
+const HID_REPORT_LEN: u8 = 8u8;
+const HID_KEYCODE_A: u8 = 0x04u8;
+
+// HID Boot Keyboard Report Map (HID 1.11 sec. B.1)
+const HID_REPORT_MAP: [u8; 63] = [
+    0x05u8, 0x01u8, // usage page (desktop)
+    0x09u8, 0x06u8, // usage (keyboard)
+    0xA1u8, 0x01u8, // collection (application)
+    0x05u8, 0x07u8, // usage page (key codes)
+    0x19u8, 0xE0u8, // usage minimum (left control)
+    0x29u8, 0xE7u8, // usage maximum (right gui)
+    0x15u8, 0x00u8, // logical minimum (0)
+    0x25u8, 0x01u8, // logical maximum (1)
+    0x75u8, 0x01u8, // report size (1)
+    0x95u8, 0x08u8, // report count (8)
+    0x81u8, 0x02u8, // input (modifiers)
+    0x95u8, 0x01u8, // report count (1)
+    0x75u8, 0x08u8, // report size (8)
+    0x81u8, 0x03u8, // input constant (reserved)
+    0x95u8, 0x05u8, // report count (5)
+    0x75u8, 0x01u8, // report size (1)
+    0x05u8, 0x08u8, // usage page (LEDs)
+    0x19u8, 0x01u8, // usage minimum (num lock)
+    0x29u8, 0x05u8, // usage maximum (kana)
+    0x91u8, 0x02u8, // output (LED bitmap)
+    0x95u8, 0x01u8, // report count (1)
+    0x75u8, 0x03u8, // report size (3)
+    0x91u8, 0x03u8, // output constant (LED padding)
+    0x95u8, 0x06u8, // report count (6)
+    0x75u8, 0x08u8, // report size (8)
+    0x15u8, 0x00u8, // logical minimum (0)
+    0x25u8, 0x65u8, // logical maximum (101)
+    0x05u8, 0x07u8, // usage page (key codes)
+    0x19u8, 0x00u8, // usage minimum (0)
+    0x29u8, 0x65u8, // usage maximum (101)
+    0x81u8, 0x00u8, // input (key array)
+    0xC0u8,         // end collection
+];
+
+static mut REPORT_PRESS_A: [u8; 8] in XData = [0u8, 0u8, HID_KEYCODE_A, 0u8, 0u8, 0u8, 0u8, 0u8];
+static mut REPORT_RELEASE: [u8; 8] in XData = [0u8; 8];
+static mut KEY_DOWN: bool in Data = false;
+static mut LAST_RELEASE_SEC: u16 in Data = 0u16;
+
+pub fn main() {
+    ch559_initialize();
+    serial_println("BLE Example: chlib example");
+
+    ble_hid_peripheral_init(
+        "chlib example",
+        APPEARANCE_KEYBOARD,
+        "chlib",
+        "ble example",
+        BLE_VID_SOURCE_USB_IF,
+        0xFFFFu16,
+        0x0001u16,
+        0x0100u16,
+        &HID_REPORT_MAP,
+        HID_REPORT_LEN,
+        BLE_PASSKEY,
+        true,
+        USE_HUB1,
+    );
+    ble_hid_peripheral_set_battery(100u8);
+    usb_host_reset();
+
+    let mut ev: BleHidEvent = BleHidEvent {
+        kind: BLE_HID_EV_NONE,
+        flag: false,
+    };
+
+    loop {
+        if ble_hid_peripheral_poll_event(&mut ev) {
+            if ev.kind == BLE_HID_EV_READY {
+                serial_println("advertising");
+            } else if ev.kind == BLE_HID_EV_CONNECTED {
+                serial_println("connected");
+            } else if ev.kind == BLE_HID_EV_DISCONNECTED {
+                serial_println("disconnected, re-advertising");
+            } else if ev.kind == BLE_HID_EV_NOTIFY_ENABLED {
+                if ev.flag {
+                    KEY_DOWN = false;
+                    LAST_RELEASE_SEC = timer3_tick_sec() -% 1u16;
+                }
+            } else if ev.kind == BLE_HID_EV_SENT {
+                if KEY_DOWN {
+                    if ble_hid_peripheral_send_report(&REPORT_RELEASE, HID_REPORT_LEN) {
+                        KEY_DOWN = false;
+                        LAST_RELEASE_SEC = timer3_tick_sec();
+                    }
+                }
+            }
+        }
+        if !KEY_DOWN && timer3_tick_sec() != LAST_RELEASE_SEC {
+            if ble_hid_peripheral_send_report(&REPORT_PRESS_A, HID_REPORT_LEN) {
+                KEY_DOWN = true;
+            }
+        }
+    }
+}

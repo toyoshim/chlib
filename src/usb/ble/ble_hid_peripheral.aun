@@ -1,0 +1,299 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use att::*;
+use ble_peripheral::*;
+use hci::*;
+use usb_host::*;
+
+pub const BLE_VID_SOURCE_BT_SIG: u8 = 0x01u8;
+pub const BLE_VID_SOURCE_USB_IF: u8 = 0x02u8;
+
+pub const BLE_HID_EV_NONE: u8 = 0u8;
+pub const BLE_HID_EV_READY: u8 = 1u8;
+pub const BLE_HID_EV_CONNECTED: u8 = 2u8;
+pub const BLE_HID_EV_DISCONNECTED: u8 = 3u8;
+pub const BLE_HID_EV_NOTIFY_ENABLED: u8 = 4u8;
+pub const BLE_HID_EV_SENT: u8 = 5u8;
+
+pub struct BleHidEvent {
+    kind: u8,
+    flag: bool,
+}
+
+// Service & characteristic UUIDs
+const UUID_GAP_SVC: u16 = 0x1800u16;
+const UUID_DEV_INFO_SVC: u16 = 0x180Au16;
+const UUID_BATTERY_SVC: u16 = 0x180Fu16;
+const UUID_HID_SVC: u16 = 0x1812u16;
+
+const UUID_DEVICE_NAME: u16 = 0x2A00u16;
+const UUID_APPEARANCE: u16 = 0x2A01u16;
+const UUID_MFR_NAME: u16 = 0x2A29u16;
+const UUID_MODEL_NUMBER: u16 = 0x2A24u16;
+const UUID_PNP_ID: u16 = 0x2A50u16;
+const UUID_BATTERY_LEVEL: u16 = 0x2A19u16;
+const UUID_HID_INFORMATION: u16 = 0x2A4Au16;
+const UUID_HID_CONTROL_POINT: u16 = 0x2A4Cu16;
+const UUID_HID_REPORT_MAP: u16 = 0x2A4Bu16;
+const UUID_HID_REPORT: u16 = 0x2A4Du16;
+const UUID_HID_PROTOCOL_MODE: u16 = 0x2A4Eu16;
+
+// Fixed GATT handles
+const H_GAP_PRIMARY: u16 = 0x0001u16;
+const H_GAP_NAME_DECL: u16 = 0x0002u16;
+const H_GAP_NAME: u16 = 0x0003u16;
+const H_GAP_APPEAR_DECL: u16 = 0x0004u16;
+const H_GAP_APPEAR: u16 = 0x0005u16;
+
+const H_DI_PRIMARY: u16 = 0x0010u16;
+const H_DI_MFR_DECL: u16 = 0x0011u16;
+const H_DI_MFR: u16 = 0x0012u16;
+const H_DI_MODEL_DECL: u16 = 0x0013u16;
+const H_DI_MODEL: u16 = 0x0014u16;
+const H_DI_PNP_DECL: u16 = 0x0015u16;
+const H_DI_PNP: u16 = 0x0016u16;
+
+const H_HID_PRIMARY: u16 = 0x0020u16;
+const H_HID_INFO_DECL: u16 = 0x0021u16;
+const H_HID_INFO: u16 = 0x0022u16;
+const H_HID_CTL_DECL: u16 = 0x0023u16;
+const H_HID_CTL: u16 = 0x0024u16;
+const H_HID_MAP_DECL: u16 = 0x0025u16;
+const H_HID_MAP: u16 = 0x0026u16;
+const H_HID_REPORT_DECL: u16 = 0x0027u16;
+const H_HID_REPORT: u16 = 0x0028u16;
+const H_HID_REPORT_CCCD: u16 = 0x0029u16;
+const H_HID_REPORT_REF: u16 = 0x002Au16;
+const H_HID_PROTO_DECL: u16 = 0x002Bu16;
+const H_HID_PROTO: u16 = 0x002Cu16;
+
+const H_BAT_PRIMARY: u16 = 0x0030u16;
+const H_BAT_LEVEL_DECL: u16 = 0x0031u16;
+const H_BAT_LEVEL: u16 = 0x0032u16;
+const H_BAT_CCCD: u16 = 0x0033u16;
+
+const HID_REPORT_MAX: u8 = 32u8;
+
+// Static ROM declarations
+const V_GAP_PRIMARY: [u8; 2] = [0x00u8, 0x18u8];
+const V_DI_PRIMARY: [u8; 2] = [0x0Au8, 0x18u8];
+const V_HID_PRIMARY: [u8; 2] = [0x12u8, 0x18u8];
+const V_BAT_PRIMARY: [u8; 2] = [0x0Fu8, 0x18u8];
+
+const V_CHAR_DEVNAME: [u8; 5] = [CHAR_PROP_READ, 0x03u8, 0x00u8, 0x00u8, 0x2Au8];
+const V_CHAR_APPEAR: [u8; 5] = [CHAR_PROP_READ, 0x05u8, 0x00u8, 0x01u8, 0x2Au8];
+const V_CHAR_MFR: [u8; 5] = [CHAR_PROP_READ, 0x12u8, 0x00u8, 0x29u8, 0x2Au8];
+const V_CHAR_MODEL: [u8; 5] = [CHAR_PROP_READ, 0x14u8, 0x00u8, 0x24u8, 0x2Au8];
+const V_CHAR_PNP: [u8; 5] = [CHAR_PROP_READ, 0x16u8, 0x00u8, 0x50u8, 0x2Au8];
+const V_CHAR_HID_INFO: [u8; 5] = [CHAR_PROP_READ, 0x22u8, 0x00u8, 0x4Au8, 0x2Au8];
+const V_CHAR_HID_CTL: [u8; 5] = [CHAR_PROP_WRITE_NO_RSP, 0x24u8, 0x00u8, 0x4Cu8, 0x2Au8];
+const V_CHAR_HID_MAP: [u8; 5] = [CHAR_PROP_READ, 0x26u8, 0x00u8, 0x4Bu8, 0x2Au8];
+const V_CHAR_HID_REP: [u8; 5] = [CHAR_PROP_READ | CHAR_PROP_NOTIFY, 0x28u8, 0x00u8, 0x4Du8, 0x2Au8];
+const V_CHAR_HID_PROTO: [u8; 5] = [CHAR_PROP_READ | CHAR_PROP_WRITE_NO_RSP, 0x2Cu8, 0x00u8, 0x4Eu8, 0x2Au8];
+const V_CHAR_BAT: [u8; 5] = [CHAR_PROP_READ | CHAR_PROP_NOTIFY, 0x32u8, 0x00u8, 0x19u8, 0x2Au8];
+
+const V_HID_INFO: [u8; 4] = [0x11u8, 0x01u8, 0x00u8, 0x03u8];
+const V_HID_REPORT_REF: [u8; 2] = [0x00u8, 0x01u8];
+const V_HID_PROTO_INIT: [u8; 1] = [0x01u8];
+
+static mut BH_ENCRYPTED: bool in Data = false;
+static mut BH_NOTIFY: bool in Data = false;
+static mut BH_REPORT_OFF: u16 in XData = 0u16;
+static mut BH_CCCD_OFF: u16 in XData = 0u16;
+static mut BH_BAT_OFF: u16 in XData = 0u16;
+static mut BH_HAS_BAT: bool in Data = false;
+
+static mut BH_TMP_ADV: [u8; 13] in XData = [0u8; 13];
+static mut BH_TMP_SCAN: [u8; 31] in XData = [0u8; 31];
+static mut BH_TMP_SMALL: [u8; 7] in XData = [0u8; 7];
+
+pub fn ble_hid_peripheral_init(
+    local_name: &const [u8],
+    appearance: u16,
+    manufacturer: &const [u8],
+    model: &const [u8],
+    vid_source: u8,
+    vid: u16,
+    pid: u16,
+    version: u16,
+    report_map: &const [u8],
+    report_len: u8,
+    passkey: u32,
+    enable_battery: bool,
+    usb_host_flags: u8,
+) {
+    BH_ENCRYPTED = false;
+    BH_NOTIFY = false;
+    BH_HAS_BAT = enable_battery;
+
+    ble_peripheral_reset_db();
+
+    // GAP Service
+    let _o0: u16 = ble_peripheral_add_attr_const(H_GAP_PRIMARY, UUID_PRIMARY_SERVICE, &V_GAP_PRIMARY, 0u8);
+    let _o1: u16 = ble_peripheral_add_attr_const(H_GAP_NAME_DECL, UUID_CHARACTERISTIC, &V_CHAR_DEVNAME, 0u8);
+    let _o2: u16 = ble_peripheral_add_attr_const(H_GAP_NAME, UUID_DEVICE_NAME, local_name, 0u8);
+    let _o3: u16 = ble_peripheral_add_attr_const(H_GAP_APPEAR_DECL, UUID_CHARACTERISTIC, &V_CHAR_APPEAR, 0u8);
+    BH_TMP_SMALL[0] = (appearance & 0xFFu16) as u8;
+    BH_TMP_SMALL[1] = (appearance >> 8u16) as u8;
+    let _o4: u16 = ble_peripheral_add_attr(H_GAP_APPEAR, UUID_APPEARANCE, &BH_TMP_SMALL, 2u8, 0u8);
+
+    // Device Information Service
+    let _o5: u16 = ble_peripheral_add_attr_const(H_DI_PRIMARY, UUID_PRIMARY_SERVICE, &V_DI_PRIMARY, 0u8);
+    let _o6: u16 = ble_peripheral_add_attr_const(H_DI_MFR_DECL, UUID_CHARACTERISTIC, &V_CHAR_MFR, 0u8);
+    let _o7: u16 = ble_peripheral_add_attr_const(H_DI_MFR, UUID_MFR_NAME, manufacturer, 0u8);
+    let _o8: u16 = ble_peripheral_add_attr_const(H_DI_MODEL_DECL, UUID_CHARACTERISTIC, &V_CHAR_MODEL, 0u8);
+    let _o9: u16 = ble_peripheral_add_attr_const(H_DI_MODEL, UUID_MODEL_NUMBER, model, 0u8);
+    let _o10: u16 = ble_peripheral_add_attr_const(H_DI_PNP_DECL, UUID_CHARACTERISTIC, &V_CHAR_PNP, 0u8);
+    BH_TMP_SMALL[0] = vid_source;
+    BH_TMP_SMALL[1] = (vid & 0xFFu16) as u8;
+    BH_TMP_SMALL[2] = (vid >> 8u16) as u8;
+    BH_TMP_SMALL[3] = (pid & 0xFFu16) as u8;
+    BH_TMP_SMALL[4] = (pid >> 8u16) as u8;
+    BH_TMP_SMALL[5] = (version & 0xFFu16) as u8;
+    BH_TMP_SMALL[6] = (version >> 8u16) as u8;
+    let _o11: u16 = ble_peripheral_add_attr(H_DI_PNP, UUID_PNP_ID, &BH_TMP_SMALL, 7u8, 0u8);
+
+    // HID Service
+    let _o12: u16 = ble_peripheral_add_attr_const(H_HID_PRIMARY, UUID_PRIMARY_SERVICE, &V_HID_PRIMARY, 0u8);
+    let _o13: u16 = ble_peripheral_add_attr_const(H_HID_INFO_DECL, UUID_CHARACTERISTIC, &V_CHAR_HID_INFO, 0u8);
+    let _o14: u16 = ble_peripheral_add_attr_const(H_HID_INFO, UUID_HID_INFORMATION, &V_HID_INFO, 0u8);
+    let _o15: u16 = ble_peripheral_add_attr_const(H_HID_CTL_DECL, UUID_CHARACTERISTIC, &V_CHAR_HID_CTL, 0u8);
+    let _o16: u16 = ble_peripheral_add_attr_zero(H_HID_CTL, UUID_HID_CONTROL_POINT, 1u8, BLE_ATTR_WRITABLE);
+    let _o17: u16 = ble_peripheral_add_attr_const(H_HID_MAP_DECL, UUID_CHARACTERISTIC, &V_CHAR_HID_MAP, 0u8);
+    let _o18: u16 = ble_peripheral_add_attr_const(H_HID_MAP, UUID_HID_REPORT_MAP, report_map, 0u8);
+    let _o19: u16 = ble_peripheral_add_attr_const(H_HID_REPORT_DECL, UUID_CHARACTERISTIC, &V_CHAR_HID_REP, 0u8);
+    let rlen: u8 = if report_len > HID_REPORT_MAX { HID_REPORT_MAX } else { report_len };
+    BH_REPORT_OFF = ble_peripheral_add_attr_zero(H_HID_REPORT, UUID_HID_REPORT, rlen, BLE_ATTR_ENCRYPTED);
+    BH_CCCD_OFF = ble_peripheral_add_attr_zero(
+        H_HID_REPORT_CCCD,
+        UUID_CCCD,
+        2u8,
+        BLE_ATTR_WRITABLE | BLE_ATTR_ENCRYPTED,
+    );
+    let _o20: u16 = ble_peripheral_add_attr_const(H_HID_REPORT_REF, UUID_REPORT_REFERENCE, &V_HID_REPORT_REF, 0u8);
+    let _o21: u16 = ble_peripheral_add_attr_const(H_HID_PROTO_DECL, UUID_CHARACTERISTIC, &V_CHAR_HID_PROTO, 0u8);
+    let _o22: u16 = ble_peripheral_add_attr_const(H_HID_PROTO, UUID_HID_PROTOCOL_MODE, &V_HID_PROTO_INIT, BLE_ATTR_WRITABLE);
+
+    // Optional Battery Service
+    if enable_battery {
+        let _o23: u16 = ble_peripheral_add_attr_const(H_BAT_PRIMARY, UUID_PRIMARY_SERVICE, &V_BAT_PRIMARY, 0u8);
+        let _o24: u16 = ble_peripheral_add_attr_const(H_BAT_LEVEL_DECL, UUID_CHARACTERISTIC, &V_CHAR_BAT, 0u8);
+        BH_BAT_OFF = ble_peripheral_add_attr_zero(H_BAT_LEVEL, UUID_BATTERY_LEVEL, 1u8, 0u8);
+        let _o25: u16 = ble_peripheral_add_attr_zero(H_BAT_CCCD, UUID_CCCD, 2u8, BLE_ATTR_WRITABLE);
+    }
+
+    // Build Advertising Data: Flags(3) + Appearance(4) + UUID16(4 or 6)
+    BH_TMP_ADV[0] = 2u8;
+    BH_TMP_ADV[1] = HCI_AD_FLAGS;
+    BH_TMP_ADV[2] = HCI_AD_FLAG_LE_GENERAL_DISC | HCI_AD_FLAG_BR_EDR_NOT_SUPPORTED;
+    BH_TMP_ADV[3] = 3u8;
+    BH_TMP_ADV[4] = HCI_AD_APPEARANCE;
+    BH_TMP_ADV[5] = (appearance & 0xFFu16) as u8;
+    BH_TMP_ADV[6] = (appearance >> 8u16) as u8;
+    BH_TMP_ADV[8] = HCI_AD_UUID16_COMPLETE;
+    BH_TMP_ADV[9] = (UUID_HID_SVC & 0xFFu16) as u8;
+    BH_TMP_ADV[10] = (UUID_HID_SVC >> 8u16) as u8;
+    if enable_battery {
+        BH_TMP_ADV[7] = 5u8;
+        BH_TMP_ADV[11] = (UUID_BATTERY_SVC & 0xFFu16) as u8;
+        BH_TMP_ADV[12] = (UUID_BATTERY_SVC >> 8u16) as u8;
+        ble_peripheral_set_adv_data(&BH_TMP_ADV, 13u8);
+    } else {
+        BH_TMP_ADV[7] = 3u8;
+        ble_peripheral_set_adv_data(&BH_TMP_ADV, 11u8);
+    }
+
+    // Build Scan Response: Complete Local Name
+    let nlen: u8 = if local_name.len() > 29 { 29u8 } else { local_name.len() as u8 };
+    BH_TMP_SCAN[0] = 1u8 +% nlen;
+    BH_TMP_SCAN[1] = HCI_AD_LOCAL_NAME_COMPLETE;
+    let mut i: u8 = 0u8;
+    while i < nlen {
+        BH_TMP_SCAN[2u16 +% (i as u16)] = local_name[i as u16];
+        i = i +% 1u8;
+    }
+    ble_peripheral_set_scan_rsp_data(&BH_TMP_SCAN, 2u8 +% nlen);
+
+    ble_peripheral_init(usb_host_flags, 0u16, passkey);
+}
+
+pub fn ble_hid_peripheral_set_battery(level: u8) {
+    if BH_HAS_BAT {
+        ble_peripheral_write_store_u8(BH_BAT_OFF, level);
+    }
+}
+
+pub fn ble_hid_peripheral_poll_event(out_ev: &mut BleHidEvent) -> bool {
+    let mut bev: BlePeripheralEvent = BlePeripheralEvent {
+        kind: BLE_EV_NONE,
+        flag: false,
+        handle: 0u16,
+        val_off: 0u16,
+        val_len: 0u8,
+    };
+    if !ble_peripheral_poll_event(&mut bev) {
+        return false;
+    }
+    if bev.kind == BLE_EV_ADVERTISING {
+        out_ev.kind = BLE_HID_EV_READY;
+        out_ev.flag = true;
+        return true;
+    }
+    if bev.kind == BLE_EV_CONNECTED {
+        BH_ENCRYPTED = false;
+        BH_NOTIFY = false;
+        out_ev.kind = BLE_HID_EV_CONNECTED;
+        out_ev.flag = true;
+        return true;
+    }
+    if bev.kind == BLE_EV_DISCONNECTED {
+        BH_ENCRYPTED = false;
+        BH_NOTIFY = false;
+        out_ev.kind = BLE_HID_EV_DISCONNECTED;
+        out_ev.flag = false;
+        return true;
+    }
+    if bev.kind == BLE_EV_ENCRYPTED {
+        BH_ENCRYPTED = bev.flag;
+        if bev.flag {
+            let cccd0: u8 = ble_peripheral_read_store_u8(BH_CCCD_OFF);
+            if (cccd0 & 0x01u8) != 0u8 && !BH_NOTIFY {
+                BH_NOTIFY = true;
+                out_ev.kind = BLE_HID_EV_NOTIFY_ENABLED;
+                out_ev.flag = true;
+                return true;
+            }
+        } else {
+            BH_NOTIFY = false;
+        }
+        return false;
+    }
+    if bev.kind == BLE_EV_ATTR_WRITE {
+        if bev.handle == H_HID_REPORT_CCCD && bev.val_len >= 1u8 {
+            let now: bool = (ble_peripheral_read_store_u8(BH_CCCD_OFF) & 0x01u8) != 0u8;
+            if now != BH_NOTIFY {
+                BH_NOTIFY = now;
+                out_ev.kind = BLE_HID_EV_NOTIFY_ENABLED;
+                out_ev.flag = now;
+                return true;
+            }
+        }
+        return false;
+    }
+    if bev.kind == BLE_EV_SENT {
+        out_ev.kind = BLE_HID_EV_SENT;
+        out_ev.flag = true;
+        return true;
+    }
+    false
+}
+
+pub fn ble_hid_peripheral_send_report(report: &[u8], len: u8) -> bool {
+    if !BH_ENCRYPTED || !BH_NOTIFY || len > HID_REPORT_MAX {
+        return false;
+    }
+    ble_peripheral_write_store(BH_REPORT_OFF, report, len);
+    ble_peripheral_send_notification(H_HID_REPORT, report, len)
+}

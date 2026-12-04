@@ -1,0 +1,686 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use att::*;
+use hci::*;
+use l2cap::*;
+use smp::*;
+use usb::*;
+use usb_host::*;
+
+pub const BLE_EV_NONE: u8 = 0u8;
+pub const BLE_EV_ADVERTISING: u8 = 1u8;
+pub const BLE_EV_CONNECTED: u8 = 2u8;
+pub const BLE_EV_DISCONNECTED: u8 = 3u8;
+pub const BLE_EV_ENCRYPTED: u8 = 4u8;
+pub const BLE_EV_ATTR_WRITE: u8 = 5u8;
+pub const BLE_EV_SENT: u8 = 6u8;
+pub const BLE_EV_BOND_SAVED: u8 = 7u8;
+
+pub struct BlePeripheralEvent {
+    kind: u8,
+    flag: bool,
+    handle: u16,
+    val_off: u16,
+    val_len: u8,
+}
+
+const VID_BROADCOM: u16 = 0x0A5Cu16;
+const EP_EVENT: u8 = 1u8;
+const EP_ACL: u8 = 2u8;
+const IN_REQ_SIZE: u8 = 64u8;
+const ADV_INTERVAL_DEFAULT: u16 = 0x00A0u16;
+const ATT_MTU_DEFAULT: u8 = 23u8;
+const ACL_TX_BUF_SIZE: u16 = 31u16; // 8 (ACL+L2CAP) + 23 (ATT MTU)
+
+// Peripheral link states
+const ST_DISCONNECTED: u8 = 0u8;
+const ST_DETECTED: u8 = 1u8;
+const ST_POLL_EVENT: u8 = 2u8;
+const ST_POLL_ACL: u8 = 3u8;
+const ST_SEND_HCI: u8 = 4u8;
+const ST_SEND_ACL: u8 = 5u8;
+
+// HCI bringup steps
+const BR_IDLE: u8 = 0u8;
+const BR_RESET: u8 = 1u8;
+const BR_SET_EVENT_MASK: u8 = 2u8;
+const BR_LE_SET_EVENT_MASK: u8 = 3u8;
+const BR_READ_BD_ADDR: u8 = 4u8;
+const BR_ADV_PARAMS: u8 = 5u8;
+const BR_ADV_DATA: u8 = 6u8;
+const BR_SCAN_RSP: u8 = 7u8;
+const BR_ADV_ENABLE: u8 = 8u8;
+const BR_DONE: u8 = 9u8;
+
+const BRINGUP_OPCODES: [u16; 9] = [
+    0u16,
+    HCI_OPCODE_RESET,
+    HCI_OPCODE_SET_EVENT_MASK,
+    HCI_OPCODE_LE_SET_EVENT_MASK,
+    HCI_OPCODE_READ_BD_ADDR,
+    HCI_OPCODE_LE_SET_ADV_PARAMS,
+    HCI_OPCODE_LE_SET_ADV_DATA,
+    HCI_OPCODE_LE_SET_SCAN_RSP_DATA,
+    HCI_OPCODE_LE_SET_ADV_ENABLE,
+];
+
+// GATT DB and flat value storage in XData
+static mut BLE_GATT_DB: [BleAttr; 32] in XData = [BleAttr {
+    handle: 0u16,
+    type_uuid: 0u16,
+    val_off: 0u16,
+    val_len: 0u8,
+    flags: 0u8,
+}; 32];
+static mut BLE_GATT_COUNT: u8 in Data = 0u8;
+static mut BLE_GATT_STORE: [u8; 384] in XData = [0u8; 384];
+static mut BLE_GATT_STORE_USED: u16 in XData = 0u16;
+
+// Advertising & scan response buffers
+static mut BLE_ADV_DATA: [u8; 31] in XData = [0u8; 31];
+static mut BLE_ADV_LEN: u8 in Data = 0u8;
+static mut BLE_SCAN_RSP: [u8; 31] in XData = [0u8; 31];
+static mut BLE_SCAN_RSP_LEN: u8 in Data = 0u8;
+static mut BLE_ADV_INTERVAL: u16 in XData = ADV_INTERVAL_DEFAULT;
+static mut BLE_PASSKEY: u32 in XData = 0u32;
+
+// Link & HCI/ACL TX state
+static mut BLE_ST: u8 in Data = ST_DISCONNECTED;
+static mut BLE_HUB_IN_USE: u8 in Data = 0u8;
+static mut BLE_CAND_VID: [u16; 2] in XData = [0u16, 0u16];
+static mut BLE_BRINGUP: u8 in Data = BR_IDLE;
+static mut BLE_OWN_ADDR: [u8; 6] in XData = [0u8; 6];
+static mut BLE_CONN_HANDLE: u16 in XData = 0u16;
+static mut BLE_ENCRYPTED: bool in Data = false;
+static mut BLE_SMP_P3_PENDING: bool in Data = false;
+static mut BLE_MTU: u8 in Data = ATT_MTU_DEFAULT;
+
+static mut BLE_HCI_TX_BUF: [u8; 36] in XData = [0u8; 36];
+static mut BLE_ACL_TX_BUF: [u8; 31] in XData = [0u8; 31];
+static mut BLE_PDU_SCRATCH: [u8; 23] in XData = [0u8; 23];
+static mut BLE_LTK_TMP: [u8; 16] in XData = [0u8; 16];
+static mut BLE_TX_LEN: u8 in Data = 0u8;
+static mut BLE_TX_IS_HCI: bool in Data = true;
+
+// SMP session
+static mut BLE_SMP: SmpSession in XData = SmpSession {
+    smp_state: SMP_STATE_IDLE,
+    iat: 0u8,
+    rat: 0u8,
+    ia: [0u8; 6],
+    ra: [0u8; 6],
+    preq: [0u8; 7],
+    pres: [0u8; 7],
+    mconfirm: [0u8; 16],
+    srand: [0u8; 16],
+    mrand: [0u8; 16],
+    stk: [0u8; 16],
+    bond_ltk: [0u8; 16],
+    bond_ediv: [0u8; 2],
+    bond_rand: [0u8; 8],
+    bond_set: false,
+    jw_mode: true,
+    phase3_index: 0u8,
+    passkey: 0u32,
+};
+
+// Pending event delivered to upper layer
+static mut BLE_PEND_KIND: u8 in Data = BLE_EV_NONE;
+static mut BLE_PEND_FLAG: bool in Data = false;
+static mut BLE_PEND_HANDLE: u16 in XData = 0u16;
+static mut BLE_PEND_VOFF: u16 in XData = 0u16;
+static mut BLE_PEND_VLEN: u8 in Data = 0u8;
+
+fn emit_ble_ev(kind: u8, flag: bool, handle: u16, voff: u16, vlen: u8) {
+    BLE_PEND_KIND = kind;
+    BLE_PEND_FLAG = flag;
+    BLE_PEND_HANDLE = handle;
+    BLE_PEND_VOFF = voff;
+    BLE_PEND_VLEN = vlen;
+}
+
+pub fn ble_peripheral_reset_db() {
+    BLE_GATT_COUNT = 0u8;
+    BLE_GATT_STORE_USED = 0u16;
+}
+
+pub fn ble_peripheral_add_attr(
+    handle: u16,
+    type_uuid: u16,
+    data: &[u8],
+    len: u8,
+    flags: u8,
+) -> u16 {
+    let off: u16 = BLE_GATT_STORE_USED;
+    let mut i: u8 = 0u8;
+    while i < len && (BLE_GATT_STORE_USED < 384u16) {
+        BLE_GATT_STORE[BLE_GATT_STORE_USED] = data[i as u16];
+        BLE_GATT_STORE_USED = BLE_GATT_STORE_USED +% 1u16;
+        i = i +% 1u8;
+    }
+    if BLE_GATT_COUNT < 32u8 {
+        let idx: u16 = BLE_GATT_COUNT as u16;
+        BLE_GATT_DB[idx].handle = handle;
+        BLE_GATT_DB[idx].type_uuid = type_uuid;
+        BLE_GATT_DB[idx].val_off = off;
+        BLE_GATT_DB[idx].val_len = i;
+        BLE_GATT_DB[idx].flags = flags;
+        BLE_GATT_COUNT = BLE_GATT_COUNT +% 1u8;
+    }
+    off
+}
+
+pub fn ble_peripheral_add_attr_const(
+    handle: u16,
+    type_uuid: u16,
+    data: &const [u8],
+    flags: u8,
+) -> u16 {
+    let len: u8 = if data.len() > 255 { 255u8 } else { data.len() as u8 };
+    let off: u16 = BLE_GATT_STORE_USED;
+    let mut i: u8 = 0u8;
+    while i < len && (BLE_GATT_STORE_USED < 384u16) {
+        BLE_GATT_STORE[BLE_GATT_STORE_USED] = data[i as u16];
+        BLE_GATT_STORE_USED = BLE_GATT_STORE_USED +% 1u16;
+        i = i +% 1u8;
+    }
+    if BLE_GATT_COUNT < 32u8 {
+        let idx: u16 = BLE_GATT_COUNT as u16;
+        BLE_GATT_DB[idx].handle = handle;
+        BLE_GATT_DB[idx].type_uuid = type_uuid;
+        BLE_GATT_DB[idx].val_off = off;
+        BLE_GATT_DB[idx].val_len = i;
+        BLE_GATT_DB[idx].flags = flags;
+        BLE_GATT_COUNT = BLE_GATT_COUNT +% 1u8;
+    }
+    off
+}
+
+pub fn ble_peripheral_add_attr_zero(
+    handle: u16,
+    type_uuid: u16,
+    len: u8,
+    flags: u8,
+) -> u16 {
+    let off: u16 = BLE_GATT_STORE_USED;
+    let mut i: u8 = 0u8;
+    while i < len && (BLE_GATT_STORE_USED < 384u16) {
+        BLE_GATT_STORE[BLE_GATT_STORE_USED] = 0u8;
+        BLE_GATT_STORE_USED = BLE_GATT_STORE_USED +% 1u16;
+        i = i +% 1u8;
+    }
+    if BLE_GATT_COUNT < 32u8 {
+        let idx: u16 = BLE_GATT_COUNT as u16;
+        BLE_GATT_DB[idx].handle = handle;
+        BLE_GATT_DB[idx].type_uuid = type_uuid;
+        BLE_GATT_DB[idx].val_off = off;
+        BLE_GATT_DB[idx].val_len = i;
+        BLE_GATT_DB[idx].flags = flags;
+        BLE_GATT_COUNT = BLE_GATT_COUNT +% 1u8;
+    }
+    off
+}
+
+pub fn ble_peripheral_write_store(off: u16, data: &[u8], len: u8) {
+    let mut i: u8 = 0u8;
+    while i < len {
+        BLE_GATT_STORE[off +% (i as u16)] = data[i as u16];
+        i = i +% 1u8;
+    }
+}
+
+pub fn ble_peripheral_write_store_u8(off: u16, val: u8) {
+    BLE_GATT_STORE[off] = val;
+}
+
+pub fn ble_peripheral_read_store_u8(off: u16) -> u8 {
+    BLE_GATT_STORE[off]
+}
+
+pub fn ble_peripheral_set_adv_data(data: &[u8], len: u8) {
+    let n: u8 = if len > 31u8 { 31u8 } else { len };
+    let mut i: u8 = 0u8;
+    while i < n {
+        BLE_ADV_DATA[i as u16] = data[i as u16];
+        i = i +% 1u8;
+    }
+    BLE_ADV_LEN = n;
+}
+
+pub fn ble_peripheral_set_scan_rsp_data(data: &[u8], len: u8) {
+    let n: u8 = if len > 31u8 { 31u8 } else { len };
+    let mut i: u8 = 0u8;
+    while i < n {
+        BLE_SCAN_RSP[i as u16] = data[i as u16];
+        i = i +% 1u8;
+    }
+    BLE_SCAN_RSP_LEN = n;
+}
+
+pub fn ble_peripheral_set_bond(bond: &SmpBondInfo) {
+    smp_set_bond(&mut BLE_SMP, bond);
+}
+
+pub fn ble_peripheral_get_bond(bond: &mut SmpBondInfo) -> bool {
+    smp_get_bond(&BLE_SMP, bond)
+}
+
+fn stage_hci(len: u8) -> bool {
+    if BLE_ST != ST_POLL_EVENT && BLE_ST != ST_POLL_ACL {
+        return false;
+    }
+    BLE_TX_LEN = len;
+    BLE_TX_IS_HCI = true;
+    BLE_ST = ST_SEND_HCI;
+    true
+}
+
+fn stage_acl(len: u8) -> bool {
+    if BLE_ST != ST_POLL_EVENT && BLE_ST != ST_POLL_ACL {
+        return false;
+    }
+    BLE_TX_LEN = len;
+    BLE_TX_IS_HCI = false;
+    BLE_ST = ST_SEND_ACL;
+    true
+}
+
+fn send_bringup_step() {
+    let interval: u16 = if BLE_ADV_INTERVAL != 0u16 {
+        BLE_ADV_INTERVAL
+    } else {
+        ADV_INTERVAL_DEFAULT
+    };
+    let mut n: u8 = 0u8;
+    if BLE_BRINGUP == BR_RESET {
+        n = hci_cmd_reset(&mut BLE_HCI_TX_BUF);
+    } else if BLE_BRINGUP == BR_SET_EVENT_MASK {
+        n = hci_cmd_set_event_mask(&mut BLE_HCI_TX_BUF);
+    } else if BLE_BRINGUP == BR_LE_SET_EVENT_MASK {
+        n = hci_cmd_le_set_event_mask(&mut BLE_HCI_TX_BUF);
+    } else if BLE_BRINGUP == BR_READ_BD_ADDR {
+        n = hci_cmd_read_bd_addr(&mut BLE_HCI_TX_BUF);
+    } else if BLE_BRINGUP == BR_ADV_PARAMS {
+        n = hci_cmd_le_set_adv_params(&mut BLE_HCI_TX_BUF, interval);
+    } else if BLE_BRINGUP == BR_ADV_DATA {
+        n = hci_cmd_le_set_adv_data(&mut BLE_HCI_TX_BUF, &BLE_ADV_DATA, BLE_ADV_LEN);
+    } else if BLE_BRINGUP == BR_SCAN_RSP {
+        n = hci_cmd_le_set_scan_rsp_data(&mut BLE_HCI_TX_BUF, &BLE_SCAN_RSP, BLE_SCAN_RSP_LEN);
+    } else if BLE_BRINGUP == BR_ADV_ENABLE {
+        n = hci_cmd_le_set_adv_enable(&mut BLE_HCI_TX_BUF, true);
+    }
+    if n > 0u8 {
+        let _ok: bool = stage_hci(n);
+    }
+}
+
+fn send_security_request() {
+    BLE_PDU_SCRATCH[0] = SMP_OP_SECURITY_REQUEST;
+    BLE_PDU_SCRATCH[1] = SMP_AUTH_BONDING | (if BLE_PASSKEY != 0u32 { SMP_AUTH_MITM } else { 0u8 });
+    let total: u16 = l2cap_build(&mut BLE_ACL_TX_BUF, BLE_CONN_HANDLE, L2CAP_CID_SMP, &BLE_PDU_SCRATCH, 2u16);
+    let _ok: bool = stage_acl((total & 0xFFu16) as u8);
+}
+
+fn pump_phase3() {
+    let pdu_len: u8 = smp_next_phase3_pdu(&mut BLE_SMP, &mut BLE_PDU_SCRATCH, 23u8);
+    if pdu_len == 0u8 {
+        BLE_SMP_P3_PENDING = false;
+        BLE_SMP.smp_state = SMP_STATE_IDLE;
+        emit_ble_ev(BLE_EV_ENCRYPTED, true, BLE_CONN_HANDLE, 0u16, 0u8);
+        return;
+    }
+    let total: u16 = l2cap_build(
+        &mut BLE_ACL_TX_BUF,
+        BLE_CONN_HANDLE,
+        L2CAP_CID_SMP,
+        &BLE_PDU_SCRATCH,
+        pdu_len as u16,
+    );
+    let _ok: bool = stage_acl((total & 0xFFu16) as u8);
+}
+
+fn is_bt_iface(cls: u8, sub: u8, proto: u8, vid: u16) -> bool {
+    if sub != USB_WIRELESS_SUBCLASS_RF || proto != USB_WIRELESS_PROTOCOL_BLUETOOTH {
+        return false;
+    }
+    if cls == USB_CLASS_WIRELESS {
+        return true;
+    }
+    cls == USB_CLASS_VENDOR && vid == VID_BROADCOM
+}
+
+fn handle_hci_event(size: u8) {
+    if size == 0u8 {
+        return;
+    }
+    let ev_code: u8 = UH_BUF[0];
+    if BLE_BRINGUP >= BR_RESET && BLE_BRINGUP <= BR_ADV_ENABLE && ev_code == HCI_EVT_COMMAND_COMPLETE {
+        let mut op: u16 = 0u16;
+        let mut st: u8 = 0u8;
+        if hci_parse_cmd_complete(&UH_BUF, size, &mut op, &mut st)
+            && op == BRINGUP_OPCODES[BLE_BRINGUP as u16]
+            && st == 0u8
+        {
+            if BLE_BRINGUP == BR_READ_BD_ADDR && size >= 12u8 {
+                let mut i: u16 = 0u16;
+                while i < 6u16 {
+                    BLE_OWN_ADDR[i] = UH_BUF[6u16 +% i];
+                    i = i +% 1u16;
+                }
+            }
+            if BLE_BRINGUP == BR_ADV_ENABLE {
+                BLE_BRINGUP = BR_DONE;
+                emit_ble_ev(BLE_EV_ADVERTISING, true, 0u16, 0u16, 0u8);
+            } else {
+                BLE_BRINGUP = BLE_BRINGUP +% 1u8;
+                send_bringup_step();
+            }
+            return;
+        }
+    }
+
+    if ev_code == HCI_EVT_LE_META && size >= 3u8 {
+        let sub: u8 = UH_BUF[2];
+        if sub == HCI_LE_SUBEVT_CONNECTION_COMPLETE {
+            if size < 14u8 || UH_BUF[3] != 0u8 {
+                return;
+            }
+            BLE_CONN_HANDLE = (UH_BUF[4] as u16) | ((UH_BUF[5] as u16) << 8u16);
+            BLE_ENCRYPTED = false;
+            BLE_SMP_P3_PENDING = false;
+            BLE_MTU = ATT_MTU_DEFAULT;
+            smp_init(&mut BLE_SMP, &UH_BUF, 8u16, UH_BUF[7], &BLE_OWN_ADDR, 0u8, BLE_PASSKEY);
+            send_security_request();
+            emit_ble_ev(BLE_EV_CONNECTED, true, BLE_CONN_HANDLE, 0u16, 0u8);
+        } else if sub == HCI_LE_SUBEVT_LTK_REQUEST {
+            if size < 15u8 {
+                return;
+            }
+            let handle: u16 = (UH_BUF[3] as u16) | ((UH_BUF[4] as u16) << 8u16);
+            let mut have_ltk: bool = false;
+            if UH_BUF[13] == 0u8 && UH_BUF[14] == 0u8 {
+                let mut zero_rand: bool = true;
+                let mut i: u16 = 0u16;
+                while i < 8u16 {
+                    if UH_BUF[5u16 +% i] != 0u8 {
+                        zero_rand = false;
+                        break;
+                    }
+                    i = i +% 1u16;
+                }
+                if zero_rand && BLE_SMP.smp_state == SMP_STATE_STK_READY {
+                    smp_get_stk_wire(&BLE_SMP, &mut BLE_LTK_TMP);
+                    have_ltk = true;
+                }
+            }
+            if !have_ltk {
+                have_ltk = smp_lookup_ltk(&BLE_SMP, &UH_BUF, 13u16, &UH_BUF, 5u16, &mut BLE_LTK_TMP);
+            }
+            if have_ltk {
+                let n: u8 = hci_cmd_le_ltk_req_reply(&mut BLE_HCI_TX_BUF, handle, &BLE_LTK_TMP);
+                let _ok: bool = stage_hci(n);
+            } else {
+                let n: u8 = hci_cmd_le_ltk_req_neg_reply(&mut BLE_HCI_TX_BUF, handle);
+                let _ok: bool = stage_hci(n);
+            }
+        }
+    } else if ev_code == HCI_EVT_DISCONNECTION_COMPLETE {
+        BLE_ENCRYPTED = false;
+        BLE_SMP_P3_PENDING = false;
+        BLE_BRINGUP = BR_ADV_ENABLE;
+        send_bringup_step();
+        emit_ble_ev(BLE_EV_DISCONNECTED, false, 0u16, 0u16, 0u8);
+    } else if ev_code == HCI_EVT_ENCRYPTION_CHANGE {
+        if size < 6u8 || UH_BUF[2] != 0u8 {
+            return;
+        }
+        BLE_ENCRYPTED = UH_BUF[5] != 0u8;
+        if BLE_ENCRYPTED && BLE_SMP.smp_state == SMP_STATE_STK_READY {
+            BLE_SMP_P3_PENDING = true;
+            pump_phase3();
+        } else {
+            emit_ble_ev(BLE_EV_ENCRYPTED, BLE_ENCRYPTED, BLE_CONN_HANDLE, 0u16, 0u8);
+        }
+    }
+}
+
+fn handle_acl(size: u16) {
+    let mut l2: L2capPkt = L2capPkt {
+        handle: 0u16,
+        cid: 0u16,
+        payload_off: 0u16,
+        payload_len: 0u16,
+    };
+    if !l2cap_parse(&UH_BUF, size, &mut l2) {
+        return;
+    }
+    if l2.cid == L2CAP_CID_SMP {
+        let rsp_len: u8 = smp_handle_pdu(
+            &mut BLE_SMP,
+            &UH_BUF,
+            l2.payload_off,
+            (l2.payload_len & 0xFFu16) as u8,
+            &mut BLE_PDU_SCRATCH,
+            23u8,
+        );
+        if rsp_len > 0u8 {
+            let total: u16 = l2cap_build(
+                &mut BLE_ACL_TX_BUF,
+                BLE_CONN_HANDLE,
+                L2CAP_CID_SMP,
+                &BLE_PDU_SCRATCH,
+                rsp_len as u16,
+            );
+            let _ok: bool = stage_acl((total & 0xFFu16) as u8);
+        }
+    } else if l2.cid == L2CAP_CID_ATT {
+        let plen: u8 = (l2.payload_len & 0xFFu16) as u8;
+        let rsp_len: u8 = att_dispatch(
+            &BLE_GATT_DB,
+            BLE_GATT_COUNT,
+            &mut BLE_GATT_STORE,
+            BLE_MTU,
+            BLE_ENCRYPTED,
+            &UH_BUF,
+            l2.payload_off,
+            plen,
+            &mut BLE_PDU_SCRATCH,
+            23u8,
+        );
+        let req_op: u8 = UH_BUF[l2.payload_off];
+        if rsp_len > 0u8 {
+            if req_op == ATT_OP_EXCHANGE_MTU_REQ && BLE_PDU_SCRATCH[0] == ATT_OP_EXCHANGE_MTU_RSP {
+                let c_mtu: u16 = (UH_BUF[l2.payload_off +% 1u16] as u16)
+                    | ((UH_BUF[l2.payload_off +% 2u16] as u16) << 8u16);
+                BLE_MTU = if c_mtu < (ATT_MTU_DEFAULT as u16) {
+                    (c_mtu & 0xFFu16) as u8
+                } else {
+                    ATT_MTU_DEFAULT
+                };
+            }
+            let total: u16 = l2cap_build(
+                &mut BLE_ACL_TX_BUF,
+                BLE_CONN_HANDLE,
+                L2CAP_CID_ATT,
+                &BLE_PDU_SCRATCH,
+                rsp_len as u16,
+            );
+            let _ok: bool = stage_acl((total & 0xFFu16) as u8);
+        }
+        let wrote: bool = (req_op == ATT_OP_WRITE_REQ && rsp_len > 0u8 && BLE_PDU_SCRATCH[0] == ATT_OP_WRITE_RSP)
+            || (req_op == ATT_OP_WRITE_CMD && rsp_len == 0u8);
+        if wrote && plen >= 3u8 {
+            let h: u16 = (UH_BUF[l2.payload_off +% 1u16] as u16)
+                | ((UH_BUF[l2.payload_off +% 2u16] as u16) << 8u16);
+            emit_ble_ev(BLE_EV_ATTR_WRITE, true, h, l2.payload_off +% 3u16, plen -% 3u8);
+        }
+    }
+}
+
+pub fn ble_peripheral_init(usb_host_flags: u8, adv_interval: u16, passkey: u32) {
+    BLE_ST = ST_DISCONNECTED;
+    BLE_HUB_IN_USE = 0u8;
+    BLE_BRINGUP = BR_IDLE;
+    BLE_ENCRYPTED = false;
+    BLE_SMP_P3_PENDING = false;
+    BLE_MTU = ATT_MTU_DEFAULT;
+    BLE_ADV_INTERVAL = adv_interval;
+    BLE_PASSKEY = passkey;
+    BLE_PEND_KIND = BLE_EV_NONE;
+    usb_host_init(usb_host_flags);
+}
+
+pub fn ble_peripheral_send_notification(handle: u16, value: &[u8], value_len: u8) -> bool {
+    if ((value_len as u16) +% L2CAP_HDR_SIZE +% 3u16) > ACL_TX_BUF_SIZE {
+        return false;
+    }
+    if BLE_SMP_P3_PENDING || (BLE_ST != ST_POLL_EVENT && BLE_ST != ST_POLL_ACL) {
+        return false;
+    }
+    BLE_PDU_SCRATCH[0] = ATT_OP_HANDLE_VALUE_NTF;
+    BLE_PDU_SCRATCH[1] = (handle & 0xFFu16) as u8;
+    BLE_PDU_SCRATCH[2] = (handle >> 8u16) as u8;
+    let mut i: u8 = 0u8;
+    while i < value_len {
+        BLE_PDU_SCRATCH[3u16 +% (i as u16)] = value[i as u16];
+        i = i +% 1u8;
+    }
+    let total: u16 = l2cap_build(
+        &mut BLE_ACL_TX_BUF,
+        BLE_CONN_HANDLE,
+        L2CAP_CID_ATT,
+        &BLE_PDU_SCRATCH,
+        3u16 +% (value_len as u16),
+    );
+    stage_acl((total & 0xFFu16) as u8)
+}
+
+fn take_pending_ev(out_ev: &mut BlePeripheralEvent) -> bool {
+    if BLE_PEND_KIND == BLE_EV_NONE {
+        return false;
+    }
+    out_ev.kind = BLE_PEND_KIND;
+    out_ev.flag = BLE_PEND_FLAG;
+    out_ev.handle = BLE_PEND_HANDLE;
+    out_ev.val_off = BLE_PEND_VOFF;
+    out_ev.val_len = BLE_PEND_VLEN;
+    BLE_PEND_KIND = BLE_EV_NONE;
+    true
+}
+
+pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
+    if take_pending_ev(out_ev) {
+        return true;
+    }
+
+    let mut uev: UsbHostEvent = UsbHostEvent {
+        kind: USB_HOST_EV_NONE,
+        hub: 0u8,
+        arg: 0u8,
+        size: 0u16,
+    };
+    if usb_host_poll_event(&mut uev) {
+        let h: u8 = uev.hub;
+        if uev.kind == USB_HOST_EV_DISCONNECTED {
+            if h == BLE_HUB_IN_USE {
+                BLE_ST = ST_DISCONNECTED;
+                BLE_BRINGUP = BR_IDLE;
+                BLE_ENCRYPTED = false;
+                BLE_SMP_P3_PENDING = false;
+                emit_ble_ev(BLE_EV_DISCONNECTED, false, 0u16, 0u16, 0u8);
+            }
+        } else if uev.kind == USB_HOST_EV_DEVICE_DESC {
+            let vid: u16 = (UH_BUF[8] as u16) | ((UH_BUF[9] as u16) << 8u16);
+            BLE_CAND_VID[h as u16] = vid;
+            if BLE_ST == ST_DISCONNECTED && is_bt_iface(UH_BUF[4], UH_BUF[5], UH_BUF[6], vid) {
+                BLE_HUB_IN_USE = h;
+                BLE_ST = ST_DETECTED;
+            }
+        } else if uev.kind == USB_HOST_EV_CONFIG_DESC {
+            if BLE_ST == ST_DISCONNECTED || h == BLE_HUB_IN_USE {
+                let total_len: u16 = uev.size;
+                let mut off: u16 = UH_BUF[0] as u16;
+                while off < total_len {
+                    let blen: u8 = UH_BUF[off];
+                    if blen == 0u8 {
+                        break;
+                    }
+                    if UH_BUF[off +% 1u16] == USB_DESC_INTERFACE {
+                        if is_bt_iface(
+                            UH_BUF[off +% 5u16],
+                            UH_BUF[off +% 6u16],
+                            UH_BUF[off +% 7u16],
+                            BLE_CAND_VID[h as u16],
+                        ) {
+                            BLE_HUB_IN_USE = h;
+                            BLE_ST = ST_DETECTED;
+                            usb_host_set_hid_interface(h, UH_BUF[off +% 2u16]);
+                            break;
+                        }
+                    }
+                    off = off +% (blen as u16);
+                }
+            }
+        } else if uev.kind == USB_HOST_EV_IN_DATA {
+            if h == BLE_HUB_IN_USE && uev.size > 0u16 {
+                if uev.arg == EP_EVENT {
+                    handle_hci_event((uev.size & 0xFFu16) as u8);
+                } else if uev.arg == EP_ACL {
+                    handle_acl(uev.size);
+                }
+            }
+        }
+        if take_pending_ev(out_ev) {
+            return true;
+        }
+    }
+
+    if !usb_host_idle() {
+        return false;
+    }
+
+    if BLE_ST == ST_DETECTED {
+        if usb_host_ready(BLE_HUB_IN_USE) {
+            BLE_ST = ST_POLL_EVENT;
+            BLE_BRINGUP = BR_RESET;
+            send_bringup_step();
+        }
+    } else if BLE_ST == ST_POLL_EVENT {
+        if usb_host_in(BLE_HUB_IN_USE, EP_EVENT, IN_REQ_SIZE) {
+            BLE_ST = ST_POLL_ACL;
+        }
+    } else if BLE_ST == ST_POLL_ACL {
+        if usb_host_in(BLE_HUB_IN_USE, EP_ACL, IN_REQ_SIZE) {
+            BLE_ST = ST_POLL_EVENT;
+        }
+    } else if BLE_ST == ST_SEND_HCI {
+        let req: UsbSetupReq = UsbSetupReq {
+            req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_DEVICE,
+            request: 0u8,
+            value: 0u16,
+            index: 0u16,
+            length: BLE_TX_LEN as u16,
+        };
+        if usb_host_setup(BLE_HUB_IN_USE, &req, &BLE_HCI_TX_BUF) {
+            BLE_ST = ST_POLL_EVENT;
+            if BLE_SMP_P3_PENDING && BLE_ENCRYPTED {
+                pump_phase3();
+            } else {
+                emit_ble_ev(BLE_EV_SENT, true, 0u16, 0u16, 0u8);
+            }
+        }
+    } else if BLE_ST == ST_SEND_ACL {
+        if usb_host_out(BLE_HUB_IN_USE, EP_ACL, &BLE_ACL_TX_BUF, BLE_TX_LEN) {
+            BLE_ST = ST_POLL_EVENT;
+            if BLE_SMP_P3_PENDING && BLE_ENCRYPTED {
+                pump_phase3();
+            } else {
+                emit_ble_ev(BLE_EV_SENT, true, 0u16, 0u16, 0u8);
+            }
+        }
+    }
+
+    take_pending_ev(out_ev)
+}

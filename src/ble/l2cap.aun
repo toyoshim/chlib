@@ -1,0 +1,56 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+pub const L2CAP_CID_ATT: u16 = 0x0004u16;
+pub const L2CAP_CID_SMP: u16 = 0x0006u16;
+pub const L2CAP_HDR_SIZE: u16 = 8u16;
+
+pub struct L2capPkt {
+    handle: u16,
+    cid: u16,
+    payload_off: u16,
+    payload_len: u16,
+}
+
+pub fn l2cap_parse(data: &[u8], size: u16, out: &mut L2capPkt) -> bool {
+    if size < L2CAP_HDR_SIZE {
+        return false;
+    }
+    let handle_flags: u16 = (data[0] as u16) | ((data[1] as u16) << 8u16);
+    let l2_len: u16 = (data[4] as u16) | ((data[5] as u16) << 8u16);
+    let cid: u16 = (data[6] as u16) | ((data[7] as u16) << 8u16);
+    if size < (L2CAP_HDR_SIZE +% l2_len) {
+        return false;
+    }
+    out.handle = handle_flags & 0x0FFFu16;
+    out.cid = cid;
+    out.payload_off = L2CAP_HDR_SIZE;
+    out.payload_len = l2_len;
+    true
+}
+
+pub fn l2cap_build(
+    out: &mut [u8],
+    handle: u16,
+    cid: u16,
+    payload: &[u8],
+    payload_len: u16,
+) -> u16 {
+    let hf: u16 = (handle & 0x0FFFu16) | 0x2000u16;
+    let acl_len: u16 = 4u16 +% payload_len;
+    out[0] = (hf & 0xFFu16) as u8;
+    out[1] = (hf >> 8u16) as u8;
+    out[2] = (acl_len & 0xFFu16) as u8;
+    out[3] = (acl_len >> 8u16) as u8;
+    out[4] = (payload_len & 0xFFu16) as u8;
+    out[5] = (payload_len >> 8u16) as u8;
+    out[6] = (cid & 0xFFu16) as u8;
+    out[7] = (cid >> 8u16) as u8;
+    let mut i: u16 = 0u16;
+    while i < payload_len {
+        out[L2CAP_HDR_SIZE +% i] = payload[i];
+        i = i +% 1u16;
+    }
+    L2CAP_HDR_SIZE +% payload_len
+}

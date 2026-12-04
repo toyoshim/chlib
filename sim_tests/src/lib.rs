@@ -1224,4 +1224,249 @@ pub fn main() {
             }
         }
     }
+
+    #[test]
+    fn phase5_ble_protocol_units_on_sim559() {
+        let harness = r#"
+use aes::*;
+use att::*;
+use ch559::*;
+use hci::*;
+use l2cap::*;
+use serial::*;
+use smp::*;
+
+static mut BUF_A: [u8; 64] in XData = [0u8; 64];
+static mut BUF_B: [u8; 64] in XData = [0u8; 64];
+static mut ATT_STORE: [u8; 32] in XData = [
+    0x00u8, 0x18u8, // Primary service 0x1800
+    0x12u8, 0x34u8, // Read-only value
+    0x00u8, 0x00u8, // Encrypted writable value
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+];
+static mut ATT_DB: [BleAttr; 3] in XData = [
+    BleAttr { handle: 1u16, type_uuid: 0x2800u16, val_off: 0u16, val_len: 2u8, flags: 0u8 },
+    BleAttr { handle: 2u16, type_uuid: 0x2A00u16, val_off: 2u16, val_len: 2u8, flags: 0u8 },
+    BleAttr { handle: 3u16, type_uuid: 0x2A4Du16, val_off: 4u16, val_len: 2u8, flags: 0x03u8 },
+];
+static mut SMP_SESS: SmpSession in XData = SmpSession {
+    smp_state: 0u8,
+    iat: 0u8,
+    rat: 0u8,
+    ia: [0u8; 6],
+    ra: [0u8; 6],
+    preq: [0u8; 7],
+    pres: [0u8; 7],
+    mconfirm: [0u8; 16],
+    srand: [0u8; 16],
+    stk: [0u8; 16],
+    jw_mode: true,
+    phase3_index: 0u8,
+    passkey: 0u32,
+    bond_set: false,
+    bond_ltk: [0u8; 16],
+    bond_ediv: [0u8; 2],
+    bond_rand: [0u8; 8],
+};
+
+pub fn main() {
+    ch559_initialize();
+
+    // 1. HCI unit checks
+    let n_rst: u8 = hci_cmd_reset(&mut BUF_A);
+    let ok_rst: bool = n_rst == 3u8 && BUF_A[0] == 0x03u8 && BUF_A[1] == 0x0Cu8 && BUF_A[2] == 0u8;
+    let n_adv: u8 = hci_cmd_le_set_adv_params(&mut BUF_A, 0x00A0u16);
+    let ok_adv: bool = n_adv == 18u8 && BUF_A[0] == 0x06u8 && BUF_A[1] == 0x20u8 && BUF_A[3] == 0xA0u8;
+    BUF_B[0] = HCI_EVT_COMMAND_COMPLETE;
+    BUF_B[1] = 4u8;
+    BUF_B[2] = 1u8;
+    BUF_B[3] = 0x03u8;
+    BUF_B[4] = 0x0Cu8;
+    BUF_B[5] = 0x00u8;
+    let mut op: u16 = 0u16;
+    let mut st: u8 = 0xFFu8;
+    let ok_cc: bool = hci_parse_cmd_complete(&BUF_B, 6u8, &mut op, &mut st)
+        && op == HCI_OPCODE_RESET
+        && st == 0u8;
+    if ok_rst && ok_adv && ok_cc {
+        serial_println("HCI:PASS");
+    } else {
+        serial_println("HCI:FAIL");
+    }
+
+    // 2. L2CAP build + parse round-trip
+    BUF_A[0] = 0xAAu8;
+    BUF_A[1] = 0xBBu8;
+    BUF_A[2] = 0xCCu8;
+    let l2_len: u16 = l2cap_build(&mut BUF_B, 0x0040u16, L2CAP_CID_ATT, &BUF_A, 3u16);
+    let mut pkt: L2capPkt = L2capPkt { handle: 0u16, cid: 0u16, payload_off: 0u16, payload_len: 0u16 };
+    let ok_l2: bool = l2_len == 11u16
+        && l2cap_parse(&BUF_B, l2_len, &mut pkt)
+        && pkt.handle == 0x0040u16
+        && pkt.cid == L2CAP_CID_ATT
+        && pkt.payload_len == 3u16
+        && BUF_B[pkt.payload_off] == 0xAAu8
+        && BUF_B[pkt.payload_off +% 2u16] == 0xCCu8;
+    if ok_l2 {
+        serial_println("L2CAP:PASS");
+    } else {
+        serial_println("L2CAP:FAIL");
+    }
+
+    // 3. ATT dispatch: MTU, READ_BY_GROUP_TYPE, READ (plain & encrypted), WRITE
+    BUF_A[0] = ATT_OP_EXCHANGE_MTU_REQ;
+    BUF_A[1] = 23u8;
+    BUF_A[2] = 0u8;
+    let r_mtu: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, false, &BUF_A, 0u16, 3u8, &mut BUF_B, 64u8);
+    let ok_mtu: bool = r_mtu == 3u8 && BUF_B[0] == ATT_OP_EXCHANGE_MTU_RSP && BUF_B[1] == 23u8;
+
+    BUF_A[0] = ATT_OP_READ_BY_GROUP_TYPE_REQ;
+    BUF_A[1] = 1u8; BUF_A[2] = 0u8;
+    BUF_A[3] = 0xFFu8; BUF_A[4] = 0xFFu8;
+    BUF_A[5] = 0x00u8; BUF_A[6] = 0x28u8;
+    let r_grp: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, false, &BUF_A, 0u16, 7u8, &mut BUF_B, 64u8);
+    let ok_grp: bool = r_grp == 8u8 && BUF_B[0] == ATT_OP_READ_BY_GROUP_TYPE_RSP && BUF_B[2] == 1u8 && BUF_B[4] == 3u8;
+
+    // Read encrypted handle 3 without encryption -> ATT_ERR_INSUFFICIENT_ENCRYPTION
+    BUF_A[0] = ATT_OP_READ_REQ;
+    BUF_A[1] = 3u8; BUF_A[2] = 0u8;
+    let r_enc_deny: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, false, &BUF_A, 0u16, 3u8, &mut BUF_B, 64u8);
+    let ok_enc_deny: bool = r_enc_deny == 5u8 && BUF_B[0] == ATT_OP_ERROR_RSP && BUF_B[4] == ATT_ERR_INSUFFICIENT_ENCRYPTION;
+
+    // Write encrypted handle 3 with encryption -> WRITE_RSP, then read back
+    BUF_A[0] = ATT_OP_WRITE_REQ;
+    BUF_A[1] = 3u8; BUF_A[2] = 0u8;
+    BUF_A[3] = 0x5Au8; BUF_A[4] = 0xA5u8;
+    let r_wr: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, true, &BUF_A, 0u16, 5u8, &mut BUF_B, 64u8);
+    BUF_A[0] = ATT_OP_READ_REQ;
+    BUF_A[1] = 3u8; BUF_A[2] = 0u8;
+    let r_rd: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, true, &BUF_A, 0u16, 3u8, &mut BUF_B, 64u8);
+    let ok_rw: bool = r_wr == 1u8 && r_rd == 3u8 && BUF_B[0] == ATT_OP_READ_RSP && BUF_B[1] == 0x5Au8 && BUF_B[2] == 0xA5u8;
+
+    if ok_mtu && ok_grp && ok_enc_deny && ok_rw {
+        serial_println("ATT:PASS");
+    } else {
+        serial_println("ATT:FAIL");
+    }
+
+    // 4. SMP Legacy Just Works pairing + Phase 3 key distribution + LTK lookup
+    let peer_addr: [u8; 6] = [0x01u8, 0x02u8, 0x03u8, 0x04u8, 0x05u8, 0x06u8];
+    let own_addr: [u8; 6] = [0x11u8, 0x22u8, 0x33u8, 0x44u8, 0x55u8, 0x66u8];
+    smp_init(&mut SMP_SESS, &peer_addr, 0u16, 0u8, &own_addr, 0u8, 0u32);
+
+    // Pairing Request (Just Works: IO=NoInputNoOutput, bonding=1)
+    BUF_A[0] = SMP_OP_PAIRING_REQUEST;
+    BUF_A[1] = 0x03u8; BUF_A[2] = 0x00u8; BUF_A[3] = SMP_AUTH_BONDING;
+    BUF_A[4] = 16u8; BUF_A[5] = 0x00u8; BUF_A[6] = 0x01u8;
+    let r_preq: u8 = smp_handle_pdu(&mut SMP_SESS, &BUF_A, 0u16, 7u8, &mut BUF_B, 64u8);
+    let ok_preq: bool = r_preq == 7u8 && BUF_B[0] == SMP_OP_PAIRING_RESPONSE && SMP_SESS.smp_state == SMP_STATE_AWAITING_CONFIRM;
+
+    // Phase 3 PDUs (Encryption Info + Master Identification) + LTK lookup
+    let p3_a: u8 = smp_next_phase3_pdu(&mut SMP_SESS, &mut BUF_A, 64u8);
+    let p3_b: u8 = smp_next_phase3_pdu(&mut SMP_SESS, &mut BUF_B, 64u8);
+    let p3_c: u8 = smp_next_phase3_pdu(&mut SMP_SESS, &mut BUF_B, 64u8);
+    let mut ltk_out: [u8; 16] = [0u8; 16];
+    let mut ediv: [u8; 2] = [0u8; 2];
+    let mut rand8: [u8; 8] = [0u8; 8];
+    ediv[0] = BUF_B[1]; ediv[1] = BUF_B[2];
+    let mut k: u16 = 0u16;
+    while k < 8u16 {
+        rand8[k] = BUF_B[3u16 +% k];
+        k = k +% 1u16;
+    }
+    let ok_ltk: bool = p3_a == 17u8 && BUF_A[0] == SMP_OP_ENCRYPTION_INFO
+        && p3_b == 11u8 && BUF_B[0] == SMP_OP_MASTER_IDENTIFICATION
+        && p3_c == 0u8
+        && smp_lookup_ltk(&SMP_SESS, &ediv, 0u16, &rand8, 0u16, &mut ltk_out);
+
+    if ok_preq && ok_ltk {
+        serial_println("SMP:PASS");
+    } else {
+        serial_println("SMP:FAIL");
+    }
+    loop {}
+}
+"#;
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/timer3.aun",
+            "src/crypto/aes.aun",
+            "src/ble/hci.aun",
+            "src/ble/l2cap.aun",
+            "src/ble/att.aun",
+            "src/ble/smp.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_with_inline(&files, "ble_protocol_units", harness, release);
+            let (_sim, tx, _cycles) = run_hex_uart0(&out.intel_hex, 3_000_000);
+            for expected in ["HCI:PASS", "L2CAP:PASS", "ATT:PASS", "SMP:PASS"] {
+                assert!(
+                    tx.contains(expected),
+                    "ble_protocol_units (release={release}) missing `{expected}`:\n{tx}"
+                );
+            }
+            if release {
+                print_aun_metrics("ble_protocol_units", &out, None);
+            }
+        }
+    }
+
+    #[test]
+    fn phase5_ble_example_boots_and_matches_sdcc_on_sim559() {
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/timer3.aun",
+            "src/flash.aun",
+            "src/crypto/aes.aun",
+            "src/usb/usb.aun",
+            "src/usb/usb_host.aun",
+            "src/ble/hci.aun",
+            "src/ble/l2cap.aun",
+            "src/ble/att.aun",
+            "src/ble/smp.aun",
+            "src/usb/ble/ble_peripheral.aun",
+            "src/usb/ble/ble_hid_peripheral.aun",
+            "example/ble_example.aun",
+        ];
+
+        for release in [false, true] {
+            let out = compile_aun_files(&files, release);
+            let (mut sim, tx, _cycles) = run_hex_uart0(&out.intel_hex, 2_000_000);
+            assert!(
+                tx.contains("BLE Example: chlib example"),
+                "ble_example (release={release}) missing banner:\n{tx}"
+            );
+            // Verify USB host mode enabled (UHUB1)
+            let usb_ctrl = sim.peripherals.read_sfr(0xE2, false, &sim.memory);
+            assert_ne!(
+                usb_ctrl & 0x80,
+                0,
+                "ble_example (release={release}): expected bUC_HOST_MODE set"
+            );
+            if release {
+                print_aun_metrics("ble_example", &out, None);
+            }
+        }
+
+        let sdcc_ihx = repo_root().join("example/build/ble_example.ihx");
+        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
+            let rom_bytes = intel_hex_code_bytes(&hex);
+            let (mut sim, tx, _cycles) = run_hex_uart0(&hex, 2_000_000);
+            assert!(
+                tx.contains("BLE Example: chlib example"),
+                "SDCC ble_example missing banner:\n{tx}"
+            );
+            let usb_ctrl = sim.peripherals.read_sfr(0xE2, false, &sim.memory);
+            assert_ne!(usb_ctrl & 0x80, 0, "SDCC ble_example: expected bUC_HOST_MODE set");
+            eprintln!("[SDCC baseline] ble_example: ROM={rom_bytes} B");
+        }
+    }
 }
