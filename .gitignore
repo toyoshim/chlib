@@ -10,3 +10,5 @@ test\.*
 *\.rel
 *\.rst
 *\.sym
+sim_tests/target/
+sim_tests/Cargo.lock

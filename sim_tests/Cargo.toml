@@ -7,3 +7,14 @@ edition = "2024"
 aun-front = { path = "../third_party/aun/crates/aun-front" }
 aun-mcs51 = { path = "../third_party/aun/crates/aun-mcs51" }
 sim559 = { path = "../third_party/sim559" }
+
+# Optimize simulator and compiler crates during `cargo test` so real-time
+# multi-second simulations (e.g. 48M cycles/sec on CH559) complete in seconds.
+[profile.dev.package.sim559]
+opt-level = 3
+
+[profile.dev.package.aun-mcs51]
+opt-level = 2
+
+[profile.dev.package.aun-front]
+opt-level = 2
