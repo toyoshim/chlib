@@ -1,0 +1,130 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// bRequestType masks and values
+pub const USB_REQ_DIR_MASK: u8 = 0x80u8;
+pub const USB_REQ_DIR_OUT: u8 = 0x00u8;
+pub const USB_REQ_DIR_IN: u8 = 0x80u8;
+
+pub const USB_REQ_TYPE_MASK: u8 = 0x60u8;
+pub const USB_REQ_TYPE_STANDARD: u8 = 0x00u8;
+pub const USB_REQ_TYPE_CLASS: u8 = 0x20u8;
+pub const USB_REQ_TYPE_VENDOR: u8 = 0x40u8;
+
+pub const USB_REQ_RECPT_MASK: u8 = 0x1Fu8;
+pub const USB_REQ_RECPT_DEVICE: u8 = 0x00u8;
+pub const USB_REQ_RECPT_INTERFACE: u8 = 0x01u8;
+pub const USB_REQ_RECPT_ENDPOINT: u8 = 0x02u8;
+pub const USB_REQ_RECPT_OTHER: u8 = 0x03u8;
+
+// Standard bRequest
+pub const USB_GET_STATUS: u8 = 0x00u8;
+pub const USB_CLEAR_FEATURE: u8 = 0x01u8;
+pub const USB_SET_FEATURE: u8 = 0x03u8;
+pub const USB_SET_ADDRESS: u8 = 0x05u8;
+pub const USB_GET_DESCRIPTOR: u8 = 0x06u8;
+pub const USB_SET_DESCRIPTOR: u8 = 0x07u8;
+pub const USB_GET_CONFIGURATION: u8 = 0x08u8;
+pub const USB_SET_CONFIGURATION: u8 = 0x09u8;
+pub const USB_GET_INTERFACE: u8 = 0x0Au8;
+pub const USB_SET_INTERFACE: u8 = 0x0Bu8;
+pub const USB_SYNCH_FRAME: u8 = 0x0Cu8;
+
+// HID class requests
+pub const USB_HID_GET_REPORT: u8 = 0x01u8;
+pub const USB_HID_GET_IDLE: u8 = 0x02u8;
+pub const USB_HID_GET_PROTOCOL: u8 = 0x03u8;
+pub const USB_HID_SET_REPORT: u8 = 0x09u8;
+pub const USB_HID_SET_IDLE: u8 = 0x0Au8;
+pub const USB_HID_SET_PROTOCOL: u8 = 0x0Bu8;
+
+// CDC class requests
+pub const USB_CDC_SET_LINE_CODING: u8 = 0x20u8;
+pub const USB_CDC_GET_LINE_CODING: u8 = 0x21u8;
+pub const USB_CDC_SET_CONTROL_LINE_STATE: u8 = 0x22u8;
+
+// Descriptor types
+pub const USB_DESC_DEVICE: u8 = 0x01u8;
+pub const USB_DESC_CONFIGURATION: u8 = 0x02u8;
+pub const USB_DESC_STRING: u8 = 0x03u8;
+pub const USB_DESC_INTERFACE: u8 = 0x04u8;
+pub const USB_DESC_ENDPOINT: u8 = 0x05u8;
+pub const USB_DESC_DEVICE_QUALIFIER: u8 = 0x06u8;
+pub const USB_DESC_INTERFACE_ASSOCIATION: u8 = 0x0Bu8;
+pub const USB_DESC_HID: u8 = 0x21u8;
+pub const USB_DESC_HID_REPORT: u8 = 0x22u8;
+pub const USB_DESC_CS_INTERFACE: u8 = 0x24u8;
+pub const USB_DESC_HUB: u8 = 0x29u8;
+
+// CDC functional descriptor subtypes
+pub const USB_DESC_SUB_CS_HEADER: u8 = 0x00u8;
+pub const USB_DESC_SUB_CS_CALL: u8 = 0x01u8;
+pub const USB_DESC_SUB_CS_ACM: u8 = 0x02u8;
+pub const USB_DESC_SUB_CS_UNION: u8 = 0x06u8;
+
+// Hub feature selectors
+pub const USB_FEATURE_PORT_RESET: u8 = 0x04u8;
+pub const USB_FEATURE_PORT_POWER: u8 = 0x08u8;
+pub const USB_FEATURE_C_PORT_CONNECTION: u8 = 0x10u8;
+pub const USB_FEATURE_C_PORT_RESET: u8 = 0x14u8;
+
+// Token / handshake PIDs
+pub const USB_PID_OUT: u8 = 0x01u8;
+pub const USB_PID_ACK: u8 = 0x02u8;
+pub const USB_PID_DATA0: u8 = 0x03u8;
+pub const USB_PID_IN: u8 = 0x09u8;
+pub const USB_PID_NAK: u8 = 0x0Au8;
+pub const USB_PID_DATA1: u8 = 0x0Bu8;
+pub const USB_PID_SETUP: u8 = 0x0Du8;
+pub const USB_PID_STALL: u8 = 0x0Eu8;
+
+// USB device / interface classes
+pub const USB_CLASS_AUDIO: u8 = 0x01u8;
+pub const USB_CLASS_CDC: u8 = 0x02u8;
+pub const USB_CLASS_HID: u8 = 0x03u8;
+pub const USB_CLASS_HUB: u8 = 0x09u8;
+pub const USB_CLASS_CDC_DATA: u8 = 0x0Au8;
+pub const USB_CLASS_WIRELESS: u8 = 0xE0u8;
+pub const USB_CLASS_MISC: u8 = 0xEFu8;
+pub const USB_CLASS_VENDOR: u8 = 0xFFu8;
+
+// Subclasses
+pub const USB_CDC_SUBCLASS_ACM: u8 = 0x02u8;
+pub const USB_HID_SUBCLASS_BOOT: u8 = 0x01u8;
+pub const USB_WIRELESS_SUBCLASS_RF: u8 = 0x01u8;
+pub const USB_MISC_SUBCLASS_IAD: u8 = 0x02u8;
+
+// Protocols
+pub const USB_CDC_PROTOCOL_AT: u8 = 0x01u8;
+pub const USB_HID_PROTOCOL_KEYBOARD: u8 = 0x01u8;
+pub const USB_HID_PROTOCOL_MOUSE: u8 = 0x02u8;
+pub const USB_WIRELESS_PROTOCOL_BLUETOOTH: u8 = 0x01u8;
+pub const USB_MISC_PROTOCOL_IAD: u8 = 0x01u8;
+
+pub struct UsbSetupReq {
+    req_type: u8,
+    request: u8,
+    value: u16,
+    index: u16,
+    length: u16,
+}
+
+pub fn usb_setup_req_parse(buf: &[u8]) -> UsbSetupReq {
+    let mut r: Cursor = Cursor::new(buf);
+    let req_type: u8 = r.next_u8();
+    let request: u8 = r.next_u8();
+    let val_lo: u16 = r.next_u8() as u16;
+    let val_hi: u16 = r.next_u8() as u16;
+    let idx_lo: u16 = r.next_u8() as u16;
+    let idx_hi: u16 = r.next_u8() as u16;
+    let len_lo: u16 = r.next_u8() as u16;
+    let len_hi: u16 = r.next_u8() as u16;
+    UsbSetupReq {
+        req_type: req_type,
+        request: request,
+        value: val_lo | (val_hi << 8u16),
+        index: idx_lo | (idx_hi << 8u16),
+        length: len_lo | (len_hi << 8u16),
+    }
+}

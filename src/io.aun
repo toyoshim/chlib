@@ -183,3 +183,63 @@ pub const ROM_STATUS_OK: u8 = 0xC0u8;
 // GPIO Interrupts
 pub const B_IE_IO_EDGE: u8 = 0x80u8;
 pub const B_IE_RXD0_LO: u8 = 0x01u8;
+
+// USB XRAM-mapped MMIO registers (0x2446..0x244F)
+pub volatile static mut UEP4_1_MOD: u8 in XData @ 0x2446;
+pub volatile static mut UEP2_3_MOD: u8 in XData @ 0x2447;
+pub volatile static mut UH_EP_MOD: u8 in XData @ 0x2447;
+pub volatile static mut UEP0_DMA_H: u8 in XData @ 0x2448;
+pub volatile static mut UEP0_DMA_L: u8 in XData @ 0x2449;
+pub volatile static mut UEP1_DMA_H: u8 in XData @ 0x244A;
+pub volatile static mut UEP1_DMA_L: u8 in XData @ 0x244B;
+pub volatile static mut UEP2_DMA_H: u8 in XData @ 0x244C;
+pub volatile static mut UEP2_DMA_L: u8 in XData @ 0x244D;
+pub volatile static mut UEP3_DMA_H: u8 in XData @ 0x244E;
+pub volatile static mut UEP3_DMA_L: u8 in XData @ 0x244F;
+pub volatile static mut UH_RX_DMA_H: u8 in XData @ 0x244C;
+pub volatile static mut UH_RX_DMA_L: u8 in XData @ 0x244D;
+pub volatile static mut UH_TX_DMA_H: u8 in XData @ 0x244E;
+pub volatile static mut UH_TX_DMA_L: u8 in XData @ 0x244F;
+
+// USB status / control bitfields
+pub const MASK_UIS_ENDP: u8 = 0x0Fu8;
+pub const MASK_UIS_HRES: u8 = 0x0Fu8;
+pub const MASK_UIS_TOKEN: u8 = 0x30u8;
+pub const UIS_TOKEN_OUT: u8 = 0x00u8;
+pub const UIS_TOKEN_SOF: u8 = 0x10u8;
+pub const UIS_TOKEN_IN: u8 = 0x20u8;
+pub const UIS_TOKEN_SETUP: u8 = 0x30u8;
+
+pub const B_UEP_R_TOG: u8 = 0x80u8;
+pub const B_UEP_T_TOG: u8 = 0x40u8;
+pub const B_UEP_AUTO_TOG: u8 = 0x10u8;
+pub const MASK_UEP_T_RES: u8 = 0x03u8;
+pub const UEP_T_RES_ACK: u8 = 0x00u8;
+pub const UEP_T_RES_NAK: u8 = 0x02u8;
+pub const UEP_T_RES_STALL: u8 = 0x03u8;
+pub const MASK_UEP_R_RES: u8 = 0x0Cu8;
+pub const UEP_R_RES_ACK: u8 = 0x00u8;
+pub const UEP_R_RES_NAK: u8 = 0x08u8;
+pub const UEP_R_RES_STALL: u8 = 0x0Cu8;
+
+pub const B_UIE_BUS_RST: u8 = 0x01u8;
+pub const B_UIE_DETECT: u8 = 0x01u8;
+pub const B_UIE_TRANSFER: u8 = 0x02u8;
+pub const B_UIE_SUSPEND: u8 = 0x04u8;
+
+pub const B_UC_DMA_EN: u8 = 0x01u8;
+pub const B_UC_INT_BUSY: u8 = 0x08u8;
+pub const B_UC_DEV_PU_EN: u8 = 0x20u8;
+pub const B_UC_LOW_SPEED: u8 = 0x40u8;
+pub const B_UC_HOST_MODE: u8 = 0x80u8;
+
+pub const B_UD_PORT_EN: u8 = 0x01u8;
+pub const B_UD_DM_PD_DIS: u8 = 0x10u8;
+pub const B_UD_DP_PD_DIS: u8 = 0x20u8;
+
+pub const B_UEP1_TX_EN: u8 = 0x40u8;
+pub const B_UEP1_RX_EN: u8 = 0x80u8;
+pub const B_UEP2_TX_EN: u8 = 0x04u8;
+pub const B_UEP2_RX_EN: u8 = 0x08u8;
+pub const B_UEP3_TX_EN: u8 = 0x40u8;
+pub const B_UEP3_RX_EN: u8 = 0x80u8;

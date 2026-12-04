@@ -1,0 +1,35 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use cdc_device::*;
+use ch559::*;
+use serial::*;
+
+static mut CDC_RX_BUF: [u8; 64] in XData = [0u8; 64];
+
+pub fn main() {
+    ch559_initialize();
+    serial_println("CDC Example");
+
+    cdc_device_init(
+        0x0483u16,
+        0x16C0u16,
+        0x0100u16,
+        "Mellow PCB - mellow.twintail.org",
+        "CDC Example",
+        "EOS:",
+    );
+
+    loop {
+        let n: u8 = cdc_device_recv(&mut CDC_RX_BUF);
+        if n > 0u8 {
+            serial_print("recv: ");
+            serial_print_hex_u8(CDC_RX_BUF[0]);
+            serial_print(", ");
+            serial_print_dec_i16(n as i16);
+            serial_println("");
+            cdc_device_send(&CDC_RX_BUF, n);
+        }
+    }
+}

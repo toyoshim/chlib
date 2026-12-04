@@ -1,0 +1,123 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use usb::*;
+use usb_device::*;
+
+// Standard CDC ACM Configuration Descriptor (67 bytes total):
+// Config(9) + CtrlIface(9) + Header(5) + CallMgmt(5) + ACM(4) + Union(5)
+// + EP1_IN(7) + DataIface(9) + EP2_OUT(7) + EP3_IN(7) = 67 bytes
+const CDC_CONFIG_DESC: [u8; 67] = [
+    // Configuration descriptor (9)
+    9u8, USB_DESC_CONFIGURATION, 67u8, 0u8, 2u8, 1u8, 0u8, 0x80u8, 50u8,
+    // Control interface descriptor (9)
+    9u8, USB_DESC_INTERFACE, 0u8, 0u8, 1u8, USB_CLASS_CDC, USB_CDC_SUBCLASS_ACM, 0u8, 0u8,
+    // CDC Header functional descriptor (5)
+    5u8, USB_DESC_CS_INTERFACE, USB_DESC_SUB_CS_HEADER, 0x10u8, 0x01u8,
+    // CDC Call Management functional descriptor (5)
+    5u8, USB_DESC_CS_INTERFACE, USB_DESC_SUB_CS_CALL, 0x00u8, 0u8,
+    // CDC ACM functional descriptor (4)
+    4u8, USB_DESC_CS_INTERFACE, USB_DESC_SUB_CS_ACM, 0x02u8,
+    // CDC Union functional descriptor (5)
+    5u8, USB_DESC_CS_INTERFACE, USB_DESC_SUB_CS_UNION, 0u8, 1u8,
+    // EP1 IN interrupt endpoint (7)
+    7u8, USB_DESC_ENDPOINT, 0x81u8, 0x03u8, 64u8, 0u8, 1u8,
+    // Data interface descriptor (9)
+    9u8, USB_DESC_INTERFACE, 1u8, 0u8, 2u8, USB_CLASS_CDC_DATA, 0u8, 0u8, 0u8,
+    // EP2 OUT bulk endpoint (7)
+    7u8, USB_DESC_ENDPOINT, 0x02u8, 0x02u8, 64u8, 0u8, 0u8,
+    // EP3 IN bulk endpoint (7)
+    7u8, USB_DESC_ENDPOINT, 0x83u8, 0x02u8, 64u8, 0u8, 0u8,
+];
+
+const CDC_QUALIFIER_DESC: [u8; 10] = [
+    10u8,
+    USB_DESC_DEVICE_QUALIFIER,
+    0x10u8, 0x01u8,
+    USB_CLASS_CDC,
+    0x00u8,
+    0x00u8,
+    64u8,
+    1u8,
+    0u8,
+];
+
+static mut CDC_DEV_DESC_BUF: [u8; 18] in XData = [
+    18u8,
+    USB_DESC_DEVICE,
+    0x00u8, 0x02u8, // bcdUSB 2.00
+    USB_CLASS_CDC,
+    0x00u8,
+    0x00u8,
+    64u8,
+    0u8, 0u8,       // idVendor (filled in init)
+    0u8, 0u8,       // idProduct (filled in init)
+    0u8, 0u8,       // bcdDevice (filled in init)
+    1u8,            // iManufacturer
+    2u8,            // iProduct
+    3u8,            // iSerialNumber
+    1u8,            // bNumConfigurations
+];
+
+static mut CDC_CFG_TMP: [u8; 67] in XData = [0u8; 67];
+static mut CDC_QUAL_TMP: [u8; 10] in XData = [0u8; 10];
+
+pub fn cdc_device_init(
+    id_vendor: u16,
+    id_product: u16,
+    bcd_device: u16,
+    manufacturer: &const [u8],
+    product: &const [u8],
+    serial: &const [u8],
+) {
+    CDC_DEV_DESC_BUF[8] = (id_vendor & 0xFFu16) as u8;
+    CDC_DEV_DESC_BUF[9] = (id_vendor >> 8u16) as u8;
+    CDC_DEV_DESC_BUF[10] = (id_product & 0xFFu16) as u8;
+    CDC_DEV_DESC_BUF[11] = (id_product >> 8u16) as u8;
+    CDC_DEV_DESC_BUF[12] = (bcd_device & 0xFFu16) as u8;
+    CDC_DEV_DESC_BUF[13] = (bcd_device >> 8u16) as u8;
+    usb_device_set_device_desc(&CDC_DEV_DESC_BUF);
+
+    let mut i: u8 = 0u8;
+    while i < 67u8 {
+        CDC_CFG_TMP[i as u16] = CDC_CONFIG_DESC[i as u16];
+        i = i +% 1u8;
+    }
+    usb_device_set_config_desc(&CDC_CFG_TMP);
+
+    let mut j: u8 = 0u8;
+    while j < 10u8 {
+        CDC_QUAL_TMP[j as u16] = CDC_QUALIFIER_DESC[j as u16];
+        j = j +% 1u8;
+    }
+    usb_device_set_qualifier_desc(&CDC_QUAL_TMP);
+
+    usb_device_set_string_desc(1u8, manufacturer);
+    usb_device_set_string_desc(2u8, product);
+    usb_device_set_string_desc(3u8, serial);
+
+    usb_device_init(
+        UD_USE_EP1_IN | UD_USE_EP2_OUT | UD_USE_EP3_IN,
+        UsbDeviceProfile::Cdc,
+    );
+}
+
+pub fn cdc_device_send(data: &[u8], len: u8) {
+    while !usb_device_is_ready_to_send(3u8) {}
+    usb_device_send(3u8, data, len);
+}
+
+pub fn cdc_device_recv(buf: &mut [u8]) -> u8 {
+    let max_len: u8 = if buf.len() > 64 { 64u8 } else { buf.len() as u8 };
+    let mut n: u8 = 0u8;
+    while n < max_len {
+        let mut b: u8 = 0u8;
+        if !usb_device_ep2_pop(&mut b) {
+            break;
+        }
+        buf[n as u16] = b;
+        n = n +% 1u8;
+    }
+    n
+}

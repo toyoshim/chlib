@@ -3,6 +3,7 @@ mod tests {
     use aun_mcs51::{CompileOptions, Mcs51Output, compile_mcs51};
     use sim559::loader::parse_intel_hex;
     use sim559::peripherals::gpio::LogicLevel;
+    use sim559::peripherals::usb::UsbToken;
     use sim559::sim::{RunConfig, Simulator, StopReason, WatchpointTarget};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -162,12 +163,18 @@ mod tests {
 
     fn resolve_irq_entry(sim: &Simulator, vector_addr: u16) -> u16 {
         // sim559 dispatches an IRQ and executes the instruction at the vector
-        // address in the same CPU step, so setting a breakpoint at the LJMP
-        // target catches ISR entry reliably for both Aun and SDCC binaries.
-        if sim.memory.read_code(vector_addr) == 0x02 {
+        // address in the same CPU step, so setting a breakpoint at the jump
+        // target (LJMP or AJMP) catches ISR entry reliably for both Aun and SDCC.
+        let op = sim.memory.read_code(vector_addr);
+        if op == 0x02 {
+            // LJMP addr16
             let hi = sim.memory.read_code(vector_addr + 1) as u16;
             let lo = sim.memory.read_code(vector_addr + 2) as u16;
             (hi << 8) | lo
+        } else if (op & 0x1F) == 0x01 {
+            // AJMP addr11 (within the 2KB page of vector_addr + 2)
+            let lo = sim.memory.read_code(vector_addr + 1) as u16;
+            ((vector_addr + 2) & 0xF800) | (((op & 0xE0) as u16) << 3) | lo
         } else {
             vector_addr
         }
@@ -760,6 +767,157 @@ pub fn main() {
             let (_sim, tx, _cycles) = run_hex_uart0(&hex, 500_000);
             assert!(tx.contains("I2C Device Example"));
             eprintln!("[SDCC baseline] i2c_device_example: ROM={rom_bytes} B");
+        }
+    }
+
+    fn usb_step_transfer(
+        sim: &mut Simulator,
+        token: UsbToken,
+        ep: u8,
+        data: &[u8],
+    ) -> sim559::peripherals::usb::UsbDeviceTransferOutcome {
+        let out = sim.peripherals.usb.device_transfer(
+            sim.cpu.cycles,
+            token,
+            ep,
+            data,
+            &mut sim.memory.xram,
+        );
+        sim.run(RunConfig {
+            max_cycles: Some(50_000),
+            stop_on_halt: false,
+            ..Default::default()
+        });
+        out
+    }
+
+    fn run_cdc_enumeration_and_echo(hex: &str, label: &str) -> u64 {
+        let mut sim = Simulator::new();
+        sim.load_intel_hex(hex, true).expect("load cdc hex");
+        // Boot & print banner
+        sim.run(RunConfig {
+            max_cycles: Some(500_000),
+            stop_on_halt: false,
+            ..Default::default()
+        });
+        let tx_boot = String::from_utf8_lossy(&sim.peripherals.uart0.tx_log).to_string();
+        assert!(
+            tx_boot.contains("CDC Example"),
+            "{label}: missing CDC Example banner:\n{tx_boot}"
+        );
+
+        // 1. USB Bus Reset
+        sim.peripherals.usb.trigger_bus_reset(sim.cpu.cycles);
+        sim.run(RunConfig {
+            max_cycles: Some(50_000),
+            stop_on_halt: false,
+            ..Default::default()
+        });
+
+        // 2. GET_DESCRIPTOR (Device, 18 bytes)
+        let setup_dev = [0x80u8, 0x06, 0x00, 0x01, 0x00, 0x00, 0x12, 0x00];
+        let r = usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_dev);
+        assert_eq!(r.handshake, "ACK", "{label}: SETUP GET_DESCRIPTOR(Device)");
+        let r_in = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_in.handshake, "ACK", "{label}: IN Device desc");
+        assert_eq!(r_in.tx_data.len(), 18, "{label}: Device desc length");
+        assert_eq!(&r_in.tx_data[8..10], &[0x83, 0x04], "{label}: idVendor 0x0483");
+        assert_eq!(&r_in.tx_data[10..12], &[0xC0, 0x16], "{label}: idProduct 0x16C0");
+        let r_st = usb_step_transfer(&mut sim, UsbToken::Out, 0, &[]);
+        assert_eq!(r_st.handshake, "ACK", "{label}: Status OUT Device desc");
+
+        // 3. GET_DESCRIPTOR (Configuration, 67 bytes = 64 + 3 multi-packet)
+        let setup_cfg = [0x80u8, 0x06, 0x00, 0x02, 0x00, 0x00, 0x43, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_cfg).handshake, "ACK");
+        let r_c1 = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_c1.handshake, "ACK", "{label}: Config desc packet 1");
+        assert_eq!(r_c1.tx_data.len(), 64);
+        let r_c2 = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_c2.handshake, "ACK", "{label}: Config desc packet 2");
+        assert_eq!(r_c2.tx_data.len(), 3);
+        assert_eq!(r_c1.tx_data[2], 67, "{label}: wTotalLength=67");
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Out, 0, &[]).handshake, "ACK");
+
+        // 4. GET_DESCRIPTOR (String 2 = "CDC Example")
+        let setup_str2 = [0x80u8, 0x06, 0x02, 0x03, 0x09, 0x04, 0x40, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_str2).handshake, "ACK");
+        let r_s2 = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_s2.handshake, "ACK", "{label}: String 2 desc");
+        assert_eq!(r_s2.tx_data.len(), 24, "{label}: String 2 UTF-16LE length");
+        assert_eq!(r_s2.tx_data[2], b'C');
+        assert_eq!(r_s2.tx_data[4], b'D');
+        assert_eq!(r_s2.tx_data[6], b'C');
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Out, 0, &[]).handshake, "ACK");
+
+        // 5. SET_ADDRESS (5)
+        let setup_addr = [0x00u8, 0x05, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_addr).handshake, "ACK");
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::In, 0, &[]).handshake, "ACK");
+        assert_eq!(sim.peripherals.usb.dev_ad & 0x7F, 5, "{label}: USB_DEV_AD=5");
+
+        // 6. SET_CONFIGURATION (1)
+        let setup_setcfg = [0x00u8, 0x09, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_setcfg).handshake, "ACK");
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::In, 0, &[]).handshake, "ACK");
+
+        // 7. CDC GET_LINE_CODING (115200 8N1)
+        let setup_lc = [0xA1u8, 0x21, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_lc).handshake, "ACK");
+        let r_lc = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_lc.handshake, "ACK", "{label}: GET_LINE_CODING");
+        assert_eq!(r_lc.tx_data, vec![0x00, 0xC2, 0x01, 0x00, 0, 0, 8]);
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Out, 0, &[]).handshake, "ACK");
+
+        // 8. Bulk OUT EP2 ("Hello") -> echo back on Bulk IN EP3
+        let r_out = usb_step_transfer(&mut sim, UsbToken::Out, 2, b"Hello");
+        assert_eq!(r_out.handshake, "ACK", "{label}: Bulk OUT EP2");
+        // Give firmware time to log via UART0 and queue EP3 IN response
+        sim.run(RunConfig {
+            max_cycles: Some(300_000),
+            stop_on_halt: false,
+            ..Default::default()
+        });
+        let r_echo = usb_step_transfer(&mut sim, UsbToken::In, 3, &[]);
+        assert_eq!(r_echo.handshake, "ACK", "{label}: Bulk IN EP3 echo");
+        assert_eq!(r_echo.tx_data, b"Hello", "{label}: Bulk echo payload");
+
+        let tx_end = String::from_utf8_lossy(&sim.peripherals.uart0.tx_log).to_string();
+        assert!(
+            tx_end.contains("recv: 48, 5"),
+            "{label}: missing UART0 recv log:\n{tx_end}"
+        );
+        sim.cpu.cycles
+    }
+
+    #[test]
+    fn phase3_cdc_example_enumerates_and_echoes_on_sim559() {
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/usb/usb.aun",
+            "src/usb/usb_device.aun",
+            "src/usb/cdc_device.aun",
+            "example/cdc_example.aun",
+        ];
+
+        for release in [false, true] {
+            let out = compile_aun_files(&files, release);
+            let cycles = run_cdc_enumeration_and_echo(
+                &out.intel_hex,
+                if release { "Aun --release" } else { "Aun --debug" },
+            );
+            if release {
+                print_aun_metrics("cdc_example", &out, Some(cycles));
+            }
+        }
+
+        let sdcc_ihx = repo_root().join("example/build/cdc_example.ihx");
+        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
+            let rom_bytes = intel_hex_code_bytes(&hex);
+            let cycles = run_cdc_enumeration_and_echo(&hex, "SDCC baseline");
+            eprintln!("[SDCC baseline] cdc_example: ROM={rom_bytes} B, sim559 cycles={cycles}");
         }
     }
 }
