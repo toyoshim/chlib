@@ -465,13 +465,14 @@ fn step_hub(hub: u8) -> bool {
         } else {
             0u8
         };
+        let got_len: u16 = CUR_STR_LEN;
         if find_next_string_slot() != 0xFFu8 {
             CUR_STR_LEN = 2u16;
             delay_us_state(hub, 1000u16, ST_GET_STRING_DESC);
         } else {
             delay_us_state(hub, 1000u16, ST_GET_CONFIG_DESC);
         }
-        emit_event(USB_HOST_EV_STRING_DESC, hub, sidx, CUR_STR_LEN);
+        emit_event(USB_HOST_EV_STRING_DESC, hub, sidx, got_len);
         return false;
     }
     if st == ST_GET_CONFIG_DESC {

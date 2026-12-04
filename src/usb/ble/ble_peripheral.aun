@@ -126,19 +126,27 @@ static mut BLE_SMP: SmpSession in XData = SmpSession {
     passkey: 0u32,
 };
 
-// Pending event delivered to upper layer
-static mut BLE_PEND_KIND: u8 in Data = BLE_EV_NONE;
-static mut BLE_PEND_FLAG: bool in Data = false;
-static mut BLE_PEND_HANDLE: u16 in XData = 0u16;
-static mut BLE_PEND_VOFF: u16 in XData = 0u16;
-static mut BLE_PEND_VLEN: u8 in Data = 0u8;
+// Pending event queue (4 slots) delivered to upper layer
+static mut BLE_EV_Q_KIND: [u8; 4] in XData = [0u8; 4];
+static mut BLE_EV_Q_FLAG: [bool; 4] in XData = [false; 4];
+static mut BLE_EV_Q_HANDLE: [u16; 4] in XData = [0u16; 4];
+static mut BLE_EV_Q_VOFF: [u16; 4] in XData = [0u16; 4];
+static mut BLE_EV_Q_VLEN: [u8; 4] in XData = [0u8; 4];
+static mut BLE_EV_Q_HEAD: u8 in Data = 0u8;
+static mut BLE_EV_Q_TAIL: u8 in Data = 0u8;
 
 fn emit_ble_ev(kind: u8, flag: bool, handle: u16, voff: u16, vlen: u8) {
-    BLE_PEND_KIND = kind;
-    BLE_PEND_FLAG = flag;
-    BLE_PEND_HANDLE = handle;
-    BLE_PEND_VOFF = voff;
-    BLE_PEND_VLEN = vlen;
+    let next: u8 = (BLE_EV_Q_TAIL +% 1u8) & 3u8;
+    if next == BLE_EV_Q_HEAD {
+        return;
+    }
+    let idx: u16 = BLE_EV_Q_TAIL as u16;
+    BLE_EV_Q_KIND[idx] = kind;
+    BLE_EV_Q_FLAG[idx] = flag;
+    BLE_EV_Q_HANDLE[idx] = handle;
+    BLE_EV_Q_VOFF[idx] = voff;
+    BLE_EV_Q_VLEN[idx] = vlen;
+    BLE_EV_Q_TAIL = next;
 }
 
 pub fn ble_peripheral_reset_db() {
@@ -267,6 +275,10 @@ pub fn ble_peripheral_get_bond(bond: &mut SmpBondInfo) -> bool {
     smp_get_bond(&BLE_SMP, bond)
 }
 
+pub fn ble_peripheral_clear_bond() {
+    smp_clear_bond(&mut BLE_SMP);
+}
+
 fn stage_hci(len: u8) -> bool {
     if BLE_ST != ST_POLL_EVENT && BLE_ST != ST_POLL_ACL {
         return false;
@@ -328,6 +340,9 @@ fn pump_phase3() {
     if pdu_len == 0u8 {
         BLE_SMP_P3_PENDING = false;
         BLE_SMP.smp_state = SMP_STATE_IDLE;
+        if BLE_SMP.bond_set {
+            emit_ble_ev(BLE_EV_BOND_SAVED, true, BLE_CONN_HANDLE, 0u16, 0u8);
+        }
         emit_ble_ev(BLE_EV_ENCRYPTED, true, BLE_CONN_HANDLE, 0u16, 0u8);
         return;
     }
@@ -528,7 +543,8 @@ pub fn ble_peripheral_init(usb_host_flags: u8, adv_interval: u16, passkey: u32) 
     BLE_MTU = ATT_MTU_DEFAULT;
     BLE_ADV_INTERVAL = adv_interval;
     BLE_PASSKEY = passkey;
-    BLE_PEND_KIND = BLE_EV_NONE;
+    BLE_EV_Q_HEAD = 0u8;
+    BLE_EV_Q_TAIL = 0u8;
     usb_host_init(usb_host_flags);
 }
 
@@ -558,15 +574,16 @@ pub fn ble_peripheral_send_notification(handle: u16, value: &[u8], value_len: u8
 }
 
 fn take_pending_ev(out_ev: &mut BlePeripheralEvent) -> bool {
-    if BLE_PEND_KIND == BLE_EV_NONE {
+    if BLE_EV_Q_HEAD == BLE_EV_Q_TAIL {
         return false;
     }
-    out_ev.kind = BLE_PEND_KIND;
-    out_ev.flag = BLE_PEND_FLAG;
-    out_ev.handle = BLE_PEND_HANDLE;
-    out_ev.val_off = BLE_PEND_VOFF;
-    out_ev.val_len = BLE_PEND_VLEN;
-    BLE_PEND_KIND = BLE_EV_NONE;
+    let idx: u16 = BLE_EV_Q_HEAD as u16;
+    out_ev.kind = BLE_EV_Q_KIND[idx];
+    out_ev.flag = BLE_EV_Q_FLAG[idx];
+    out_ev.handle = BLE_EV_Q_HANDLE[idx];
+    out_ev.val_off = BLE_EV_Q_VOFF[idx];
+    out_ev.val_len = BLE_EV_Q_VLEN[idx];
+    BLE_EV_Q_HEAD = (BLE_EV_Q_HEAD +% 1u8) & 3u8;
     true
 }
 

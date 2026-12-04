@@ -94,6 +94,8 @@ pub fn main() {
                     KEY_DOWN = false;
                     LAST_RELEASE_SEC = timer3_tick_sec() -% 1u16;
                 }
+            } else if ev.kind == BLE_HID_EV_BOND_SAVED {
+                serial_println("bonded");
             } else if ev.kind == BLE_HID_EV_SENT {
                 if KEY_DOWN {
                     if ble_hid_peripheral_send_report(&REPORT_RELEASE, HID_REPORT_LEN) {

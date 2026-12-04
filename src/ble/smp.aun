@@ -187,6 +187,10 @@ pub fn smp_set_bond(s: &mut SmpSession, bond: &SmpBondInfo) {
     s.bond_set = true;
 }
 
+pub fn smp_clear_bond(s: &mut SmpSession) {
+    s.bond_set = false;
+}
+
 pub fn smp_get_bond(s: &SmpSession, bond: &mut SmpBondInfo) -> bool {
     if !s.bond_set {
         return false;

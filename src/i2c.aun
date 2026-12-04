@@ -28,6 +28,7 @@ pub const I2C_EV_START_READ: u8 = 2u8;
 pub const I2C_EV_WRITE: u8 = 3u8;
 pub const I2C_EV_READ: u8 = 4u8;
 pub const I2C_EV_END: u8 = 5u8;
+pub const I2C_EV_USER_GPIO: u8 = 6u8;
 
 const SDA_MASK: u8 = 0x01u8; // P1.0
 const SCL_MASK: u8 = 0x02u8; // P0.1
@@ -48,7 +49,15 @@ static mut HOST_ACK: u8 in Data = ACK_NOT_READY;
 #[owned_by(Gpio)]
 static mut DEV_TARGET_ADDR: u8 in Data = 0u8;
 #[owned_by(Gpio)]
-static mut DEV_READ_BYTE: u8 in Data = 0xFFu8;
+static mut DEV_READ_BUF: [u8; 16] in XData = [0xFFu8; 16];
+#[owned_by(Gpio)]
+static mut DEV_READ_LEN: u8 in Data = 1u8;
+#[owned_by(Gpio)]
+static mut DEV_ALLOW_READ: bool in Data = true;
+#[owned_by(Gpio)]
+static mut DEV_ALLOW_WRITE: bool in Data = true;
+#[owned_by(Gpio)]
+static mut DEV_WRITE_ACK: bool in Data = true;
 #[owned_by(Gpio)]
 static mut DEV_EXCLUSIVE_RAW: u16 in Data = 0u16;
 #[owned_by(Gpio)]
@@ -116,6 +125,27 @@ fn wait_negedge() -> bool {
 #[interrupt(Gpio, using(3))]
 fn i2c_int_gpio() {
     if P1_0 {
+        if DEV_EXCLUSIVE_RAW == 0u16 {
+            let _qu: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_USER_GPIO, 0u8));
+        } else {
+            let mut th: u8 = T3_COUNT_H;
+            let mut tl: u8 = T3_COUNT_L;
+            let th2: u8 = T3_COUNT_H;
+            if th != th2 {
+                th = th2;
+                tl = T3_COUNT_L;
+            }
+            let now: u16 = ((th as u16) << 8u16) | (tl as u16);
+            let end: u16 = DEV_LAST_ACCESS +% DEV_EXCLUSIVE_RAW;
+            let inside: bool = if DEV_LAST_ACCESS < end {
+                now >= DEV_LAST_ACCESS && now <= end
+            } else {
+                now >= DEV_LAST_ACCESS || now <= end
+            };
+            if !inside {
+                let _qu: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_USER_GPIO, 0u8));
+            }
+        }
         return;
     }
 
@@ -149,18 +179,30 @@ fn i2c_int_gpio() {
     };
     let _q0: bool = I2C_DEV_EVENTS.push(encode_event(ev_kind, addr));
 
-    let ready: bool = addr == DEV_TARGET_ADDR;
+    let ready: bool = addr == DEV_TARGET_ADDR
+        && (if is_read {
+            DEV_ALLOW_READ && DEV_READ_LEN > 0u8
+        } else {
+            DEV_ALLOW_WRITE
+        });
+    let mut read_idx: u8 = 0u8;
     let mut data: u8 = 0u8;
     if ready && is_read {
-        data = DEV_READ_BYTE;
+        data = DEV_READ_BUF[0];
+        read_idx = 1u8;
         let _q1: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_READ, data));
     }
     if ready {
         // Drive ACK (Low)
         P1_0 = false;
         sda_dir_out();
-        let th: u8 = T3_COUNT_H;
-        let tl: u8 = T3_COUNT_L;
+        let mut th: u8 = T3_COUNT_H;
+        let mut tl: u8 = T3_COUNT_L;
+        let th2: u8 = T3_COUNT_H;
+        if th != th2 {
+            th = th2;
+            tl = T3_COUNT_L;
+        }
         DEV_LAST_ACCESS = ((th as u16) << 8u16) | (tl as u16);
     }
 
@@ -209,7 +251,14 @@ fn i2c_int_gpio() {
                 }
                 if ready {
                     scl_dir_out();
-                    data = DEV_READ_BYTE;
+                    if read_idx < DEV_READ_LEN {
+                        data = DEV_READ_BUF[read_idx as u16];
+                        read_idx = read_idx +% 1u8;
+                    } else if DEV_READ_LEN == 1u8 {
+                        data = DEV_READ_BUF[0];
+                    } else {
+                        data = 0xFFu8;
+                    }
                     let _qr: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_READ, data));
                     P1_0 = (data & 0x80u8) != 0u8;
                     sda_dir_out();
@@ -252,8 +301,8 @@ fn i2c_int_gpio() {
             if ready {
                 scl_dir_out();
                 let _qw: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_WRITE, data));
-                // ACK (Low)
-                P1_0 = false;
+                // ACK (Low) or NACK (High)
+                P1_0 = !DEV_WRITE_ACK;
                 sda_dir_out();
                 scl_dir_in();
                 if !wait_negedge() {
@@ -436,7 +485,11 @@ pub fn i2c_init_host(sda: I2cSda) -> bool {
 pub fn i2c_init_device(sda: I2cSda, target_addr: u8, default_read_byte: u8) -> bool {
     critical {
         DEV_TARGET_ADDR = target_addr;
-        DEV_READ_BYTE = default_read_byte;
+        DEV_READ_BUF[0] = default_read_byte;
+        DEV_READ_LEN = 1u8;
+        DEV_ALLOW_READ = true;
+        DEV_ALLOW_WRITE = true;
+        DEV_WRITE_ACK = true;
         DEV_EXCLUSIVE_RAW = 0u16;
     }
     i2c_init_common(sda, I2cMode::Device, 0u8)
@@ -444,7 +497,46 @@ pub fn i2c_init_device(sda: I2cSda, target_addr: u8, default_read_byte: u8) -> b
 
 pub fn i2c_device_set_read_byte(val: u8) {
     critical {
-        DEV_READ_BYTE = val;
+        DEV_READ_BUF[0] = val;
+        DEV_READ_LEN = 1u8;
+    }
+}
+
+pub fn i2c_device_set_read_buf(data: &[u8], len: u8) {
+    let n: u8 = if len > 16u8 { 16u8 } else { len };
+    critical {
+        let mut i: u8 = 0u8;
+        while i < n {
+            DEV_READ_BUF[i as u16] = data[i as u16];
+            i = i +% 1u8;
+        }
+        DEV_READ_LEN = n;
+    }
+}
+
+pub fn i2c_device_set_access(allow_read: bool, allow_write: bool) {
+    critical {
+        DEV_ALLOW_READ = allow_read;
+        DEV_ALLOW_WRITE = allow_write;
+    }
+}
+
+pub fn i2c_device_set_write_ack(ack: bool) {
+    critical {
+        DEV_WRITE_ACK = ack;
+    }
+}
+
+pub fn i2c_device_set_exclusive_raw(raw: u16) {
+    critical {
+        DEV_EXCLUSIVE_RAW = raw;
+    }
+}
+
+pub fn i2c_device_set_user_ie(user_ie: u8) {
+    I2C_USER_IE = user_ie;
+    if I2C_MODE_CUR == 0u8 {
+        gpio_enable_interrupt(I2C_BASE_IE | I2C_USER_IE, true);
     }
 }
 

@@ -5,6 +5,7 @@
 use att::*;
 use ble_peripheral::*;
 use hci::*;
+use smp::*;
 use usb_host::*;
 
 pub const BLE_VID_SOURCE_BT_SIG: u8 = 0x01u8;
@@ -16,6 +17,7 @@ pub const BLE_HID_EV_CONNECTED: u8 = 2u8;
 pub const BLE_HID_EV_DISCONNECTED: u8 = 3u8;
 pub const BLE_HID_EV_NOTIFY_ENABLED: u8 = 4u8;
 pub const BLE_HID_EV_SENT: u8 = 5u8;
+pub const BLE_HID_EV_BOND_SAVED: u8 = 6u8;
 
 pub struct BleHidEvent {
     kind: u8,
@@ -101,6 +103,7 @@ const V_HID_PROTO_INIT: [u8; 1] = [0x01u8];
 static mut BH_ENCRYPTED: bool in Data = false;
 static mut BH_NOTIFY: bool in Data = false;
 static mut BH_REPORT_OFF: u16 in XData = 0u16;
+static mut BH_REPORT_LEN: u8 in Data = 0u8;
 static mut BH_CCCD_OFF: u16 in XData = 0u16;
 static mut BH_BAT_OFF: u16 in XData = 0u16;
 static mut BH_HAS_BAT: bool in Data = false;
@@ -165,6 +168,7 @@ pub fn ble_hid_peripheral_init(
     let _o18: u16 = ble_peripheral_add_attr_const(H_HID_MAP, UUID_HID_REPORT_MAP, report_map, 0u8);
     let _o19: u16 = ble_peripheral_add_attr_const(H_HID_REPORT_DECL, UUID_CHARACTERISTIC, &V_CHAR_HID_REP, 0u8);
     let rlen: u8 = if report_len > HID_REPORT_MAX { HID_REPORT_MAX } else { report_len };
+    BH_REPORT_LEN = rlen;
     BH_REPORT_OFF = ble_peripheral_add_attr_zero(H_HID_REPORT, UUID_HID_REPORT, rlen, BLE_ATTR_ENCRYPTED);
     BH_CCCD_OFF = ble_peripheral_add_attr_zero(
         H_HID_REPORT_CCCD,
@@ -223,6 +227,21 @@ pub fn ble_hid_peripheral_set_battery(level: u8) {
     if BH_HAS_BAT {
         ble_peripheral_write_store_u8(BH_BAT_OFF, level);
     }
+}
+
+pub fn ble_hid_peripheral_set_bond(bond: &SmpBondInfo) {
+    ble_peripheral_set_bond(bond);
+    // Pre-enable HID report CCCD so bonded reconnects resume notifications after re-encryption.
+    ble_peripheral_write_store_u8(BH_CCCD_OFF, 0x01u8);
+}
+
+pub fn ble_hid_peripheral_get_bond(bond: &mut SmpBondInfo) -> bool {
+    ble_peripheral_get_bond(bond)
+}
+
+pub fn ble_hid_peripheral_clear_bond() {
+    ble_peripheral_clear_bond();
+    ble_peripheral_write_store_u8(BH_CCCD_OFF, 0x00u8);
 }
 
 pub fn ble_hid_peripheral_poll_event(out_ev: &mut BleHidEvent) -> bool {
@@ -287,11 +306,16 @@ pub fn ble_hid_peripheral_poll_event(out_ev: &mut BleHidEvent) -> bool {
         out_ev.flag = true;
         return true;
     }
+    if bev.kind == BLE_EV_BOND_SAVED {
+        out_ev.kind = BLE_HID_EV_BOND_SAVED;
+        out_ev.flag = true;
+        return true;
+    }
     false
 }
 
 pub fn ble_hid_peripheral_send_report(report: &[u8], len: u8) -> bool {
-    if !BH_ENCRYPTED || !BH_NOTIFY || len > HID_REPORT_MAX {
+    if !BH_ENCRYPTED || !BH_NOTIFY || len > BH_REPORT_LEN {
         return false;
     }
     ble_peripheral_write_store(BH_REPORT_OFF, report, len);

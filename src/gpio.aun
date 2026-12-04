@@ -101,6 +101,10 @@ pub fn digital_read(port: u8, pin: u8) -> Level {
     }
 }
 
+pub fn gpio_enable_opendrain(port: u8) {
+    PORT_CFG = PORT_CFG | (1u8 << port);
+}
+
 pub fn gpio_enable_interrupt(ie: u8, high_priority: bool) {
     GPIO_IE = ie;
     IE_GPIO = true;

@@ -21,6 +21,20 @@ pub fn leave_safe_mode() {
     SAFE_MOD = 0x00u8;
 }
 
+pub fn run_bootloader() {
+    asm!("ljmp 0xF400");
+}
+
+fn print_str_ln(s: &const [u8]) {
+    let mut i: u16 = 0u16;
+    while i < s.len() as u16 {
+        ch559_putchar(s[i]);
+        i = i +% 1u16;
+    }
+    ch559_putchar(b'\r');
+    ch559_putchar(b'\n');
+}
+
 pub fn ch559_initialize() {
     // Clock: Fosc = 12MHz, Fpll = 288MHz, Fsys = 288MHz / 6 = 48MHz
     enter_safe_mode();
@@ -47,8 +61,11 @@ pub fn ch559_initialize() {
     // GPIO default: 5mA push-pull for port 0-3
     PORT_CFG = 0x00u8;
 
-    // Note: bootloader jump on RESET_KEEP != 0 omitted in simulator-friendly default
-    // (can be enabled via explicit check_bootloader_reset() if needed).
+    if RESET_KEEP != 0u8 {
+        RESET_KEEP = 0u8;
+        print_str_ln("bootloader");
+        run_bootloader();
+    }
     RESET_KEEP = 1u8;
 }
 

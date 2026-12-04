@@ -183,13 +183,18 @@ pub fn att_dispatch(
             if a_uuid == gtype && a_h >= start_h && a_h <= end_h {
                 let a_vlen: u8 = db[i as u16].val_len;
                 let a_voff: u16 = db[i as u16].val_off;
-                let this_len: u8 = 4u8 +% a_vlen;
+                let this_len_u16: u16 = 4u16 +% (a_vlen as u16);
+                if this_len_u16 > 255u16 {
+                    break;
+                }
+                let this_len: u8 = this_len_u16 as u8;
                 if rec_len == 0u8 {
                     rec_len = this_len;
                 } else if this_len != rec_len {
                     break;
                 }
-                if (pos +% rec_len) > out_max || (pos +% rec_len) > mtu {
+                let next_pos: u16 = (pos as u16) +% (rec_len as u16);
+                if next_pos > (out_max as u16) || next_pos > (mtu as u16) {
                     break;
                 }
                 write_u16_le(out, pos as u16, a_h);
@@ -233,13 +238,18 @@ pub fn att_dispatch(
             if a_uuid == rtype && a_h >= start_h && a_h <= end_h {
                 let a_vlen: u8 = db[i as u16].val_len;
                 let a_voff: u16 = db[i as u16].val_off;
-                let this_len: u8 = 2u8 +% a_vlen;
+                let this_len_u16: u16 = 2u16 +% (a_vlen as u16);
+                if this_len_u16 > 255u16 {
+                    break;
+                }
+                let this_len: u8 = this_len_u16 as u8;
                 if rec_len == 0u8 {
                     rec_len = this_len;
                 } else if this_len != rec_len {
                     break;
                 }
-                if (pos +% rec_len) > out_max || (pos +% rec_len) > mtu {
+                let next_pos: u16 = (pos as u16) +% (rec_len as u16);
+                if next_pos > (out_max as u16) || next_pos > (mtu as u16) {
                     break;
                 }
                 write_u16_le(out, pos as u16, a_h);
@@ -274,7 +284,8 @@ pub fn att_dispatch(
         while i < db_count {
             let a_h: u16 = db[i as u16].handle;
             if a_h >= start_h && a_h <= end_h {
-                if (pos +% 4u8) > out_max || (pos +% 4u8) > mtu {
+                let next_pos: u16 = (pos as u16) +% 4u16;
+                if next_pos > (out_max as u16) || next_pos > (mtu as u16) {
                     break;
                 }
                 write_u16_le(out, pos as u16, a_h);
@@ -322,7 +333,8 @@ pub fn att_dispatch(
                     k = k +% 1u8;
                 }
                 if eq {
-                    if (pos +% 4u8) > out_max || (pos +% 4u8) > mtu {
+                    let next_pos: u16 = (pos as u16) +% 4u16;
+                    if next_pos > (out_max as u16) || next_pos > (mtu as u16) {
                         break;
                     }
                     let end_g: u16 = if rtype == UUID_PRIMARY_SERVICE || rtype == UUID_SECONDARY_SERVICE {

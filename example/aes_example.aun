@@ -67,4 +67,5 @@ pub fn main() {
     } else {
         serial_println("FAIL");
     }
+    loop {}
 }
