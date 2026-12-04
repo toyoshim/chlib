@@ -321,7 +321,6 @@ fn i2c_int_gpio() {
 #[interrupt(Timer0, using(2))]
 fn i2c_int_tmr0() {
     let phase: u8 = HOST_STATE & 0x0Fu8;
-    let is_read: bool = (HOST_STATE & 0x80u8) != 0u8;
     match phase {
         0u8 => {
             // START: SDA Low
@@ -332,7 +331,7 @@ fn i2c_int_tmr0() {
             scl_dir_out();
         }
         2u8 => {
-            if !is_read {
+            if (HOST_STATE & 0x80u8) == 0u8 {
                 if (HOST_DATA & 0x80u8) != 0u8 {
                     sda_dir_in();
                 } else {
@@ -350,7 +349,7 @@ fn i2c_int_tmr0() {
             if !P0_1 {
                 return;
             }
-            if is_read {
+            if (HOST_STATE & 0x80u8) != 0u8 {
                 HOST_DATA = HOST_DATA << 1u8;
                 if P1_0 {
                     HOST_DATA = HOST_DATA | 1u8;
@@ -366,7 +365,7 @@ fn i2c_int_tmr0() {
             }
         }
         6u8 => {
-            if is_read {
+            if (HOST_STATE & 0x80u8) != 0u8 {
                 // ACK: drive SDA Low
                 sda_dir_out();
             }
@@ -380,7 +379,7 @@ fn i2c_int_tmr0() {
             if !P0_1 {
                 return;
             }
-            if !is_read {
+            if (HOST_STATE & 0x80u8) == 0u8 {
                 HOST_ACK = if P1_0 { ACK_NACK } else { 0u8 };
             }
         }
@@ -390,7 +389,7 @@ fn i2c_int_tmr0() {
         }
         10u8 => {
             HOST_ACK = HOST_ACK | ACK_READY;
-            if is_read {
+            if (HOST_STATE & 0x80u8) != 0u8 {
                 sda_dir_in();
             }
             return;

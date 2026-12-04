@@ -106,6 +106,77 @@ mod tests {
         }
     }
 
+    fn run_aes_with_compute_cycles(hex: &str, max_cycles: u64) -> (String, u64, u64) {
+        let mut sim = Simulator::new();
+        sim.load_intel_hex(hex, true).expect("load aes hex");
+        sim.add_watchpoint(WatchpointTarget::Sfr {
+            address: 0x99, // SBUF
+            on_read: false,
+            on_write: true,
+        });
+        let mut t_aes_start: Option<u64> = None;
+        let mut t_aes_end: Option<u64> = None;
+        loop {
+            let remaining = max_cycles.saturating_sub(sim.cpu.cycles);
+            if remaining == 0 {
+                break;
+            }
+            let outcome = sim.run(RunConfig {
+                max_cycles: Some(remaining),
+                stop_on_halt: true,
+                ..Default::default()
+            });
+            match outcome.stop_reason {
+                StopReason::Watchpoint { .. } => {
+                    let log = &sim.peripherals.uart0.tx_log;
+                    if t_aes_start.is_none() {
+                        if log.ends_with(b"C.1)\r\n") || log.ends_with(b"C.1)\n") {
+                            t_aes_start = Some(sim.cpu.cycles);
+                        }
+                    } else if t_aes_end.is_none() {
+                        t_aes_end = Some(sim.cpu.cycles);
+                    }
+                }
+                _ => break,
+            }
+        }
+        let tx = String::from_utf8_lossy(&sim.peripherals.uart0.tx_log).to_string();
+        let compute = match (t_aes_start, t_aes_end) {
+            (Some(s), Some(e)) => e.saturating_sub(s),
+            _ => 0,
+        };
+        (tx, sim.cpu.cycles, compute)
+    }
+
+    fn measure_tmr0_isr_cycles(hex: &str, max_cycles: u64) -> (u64, u64, usize) {
+        let mut sim = Simulator::new();
+        sim.load_intel_hex(hex, true).expect("load i2c hex");
+        let tmr0_entry = resolve_irq_entry(&sim, 0x000B);
+        let mut in_tmr0 = false;
+        let mut isr_cycles: u64 = 0;
+        let mut isr_count: usize = 0;
+        while sim.cpu.cycles < max_cycles {
+            let pc_before = sim.cpu.pc;
+            let op_before = sim.memory.read_code(pc_before);
+            let (cyc, stop) = sim.step_one(true);
+            if !in_tmr0 && (pc_before == tmr0_entry || sim.cpu.pc == tmr0_entry) {
+                in_tmr0 = true;
+                isr_count += 1;
+            }
+            if in_tmr0 {
+                isr_cycles += cyc as u64;
+                if op_before == 0x32 {
+                    // RETI
+                    in_tmr0 = false;
+                }
+            }
+            if matches!(stop, Some(StopReason::HaltLoop { .. })) {
+                break;
+            }
+        }
+        (sim.cpu.cycles, isr_cycles, isr_count)
+    }
+
     #[test]
     fn phase1_aes_example_matches_sdcc_on_sim559() {
         let files = [
@@ -127,7 +198,7 @@ mod tests {
 
         for release in [false, true] {
             let out = compile_aun_files(&files, release);
-            let (_sim, tx, cycles) = run_hex_uart0(&out.intel_hex, 2_000_000);
+            let (tx, cycles, aes_cycles) = run_aes_with_compute_cycles(&out.intel_hex, 2_000_000);
             for line in expected_lines {
                 assert!(
                     tx.contains(line),
@@ -136,6 +207,7 @@ mod tests {
             }
             if release {
                 print_aun_metrics("aes_example", &out, Some(cycles));
+                eprintln!("  pure AES-128 compute cycles (excl. UART0 wait)={aes_cycles}");
             }
         }
 
@@ -143,14 +215,16 @@ mod tests {
         let sdcc_ihx = repo_root().join("example/build/aes_example.ihx");
         if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
             let rom_bytes = intel_hex_code_bytes(&hex);
-            let (_sim, tx, cycles) = run_hex_uart0(&hex, 2_000_000);
+            let (tx, cycles, aes_cycles) = run_aes_with_compute_cycles(&hex, 2_000_000);
             for line in expected_lines {
                 assert!(
                     tx.contains(line),
                     "SDCC aes_example missing `{line}` in UART0 output:\n{tx}"
                 );
             }
-            eprintln!("[SDCC baseline] aes_example: ROM={rom_bytes} B, sim559 cycles={cycles}");
+            eprintln!(
+                "[SDCC baseline] aes_example: ROM={rom_bytes} B, sim559 cycles={cycles}, pure AES-128 compute cycles={aes_cycles}"
+            );
         }
     }
 
@@ -716,8 +790,12 @@ pub fn main() {
                 "expected >= 100 SCL edges across 3 I2C transactions, got {scl_edges}"
             );
             if release {
+                let (_tot, isr_cyc, isr_cnt) = measure_tmr0_isr_cycles(&out.intel_hex, 2_000_000);
                 print_aun_metrics("i2c_host_example", &out, Some(sim.cpu.cycles));
-                eprintln!("  SCL edges={scl_edges}");
+                eprintln!(
+                    "  SCL edges={scl_edges}, pure Timer0 ISR cycles={isr_cyc} ({isr_cnt} IRQs, {:.1} cyc/IRQ)",
+                    isr_cyc as f64 / isr_cnt.max(1) as f64
+                );
             }
         }
 
@@ -726,7 +804,11 @@ pub fn main() {
             let rom_bytes = intel_hex_code_bytes(&hex);
             let (_sim, tx, cycles) = run_hex_uart0(&hex, 2_000_000);
             assert!(tx.contains("I2C Host Example"));
-            eprintln!("[SDCC baseline] i2c_host_example: ROM={rom_bytes} B, sim559 cycles={cycles}");
+            let (_tot, isr_cyc, isr_cnt) = measure_tmr0_isr_cycles(&hex, 2_000_000);
+            eprintln!(
+                "[SDCC baseline] i2c_host_example: ROM={rom_bytes} B, sim559 cycles={cycles}, pure Timer0 ISR cycles={isr_cyc} ({isr_cnt} IRQs, {:.1} cyc/IRQ)",
+                isr_cyc as f64 / isr_cnt.max(1) as f64
+            );
         }
     }
 
