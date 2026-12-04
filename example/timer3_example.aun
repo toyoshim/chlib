@@ -1,0 +1,31 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use ch559::*;
+use serial::*;
+use gpio::*;
+use timer3::*;
+
+pub fn main() {
+    ch559_initialize();
+    serial_println("Timer3 Example");
+
+    timer3_tick_init();
+    pin_mode(1u8, 5u8, PinMode::Output);
+    let mut value: Level = Level::Low;
+    let mut last: u16 = timer3_tick_msec();
+
+    loop {
+        if timer3_tick_msec_between(last, last +% 500u16) {
+            continue;
+        }
+        last = last +% 500u16;
+        digital_write(1u8, 5u8, value);
+        value = if value == Level::Low {
+            Level::High
+        } else {
+            Level::Low
+        };
+    }
+}

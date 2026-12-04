@@ -1,0 +1,64 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use ch559::*;
+
+pub fn u4_to_hex(val: u8) -> u8 {
+    let n: u8 = val & 0x0Fu8;
+    if n < 10u8 {
+        b'0' +% n
+    } else {
+        (b'a' +% n) -% 10u8
+    }
+}
+
+pub fn serial_putc(c: u8) {
+    ch559_putchar(c);
+}
+
+pub fn serial_print(s: &const [u8]) {
+    let mut r: Cursor = Cursor::new(s);
+    while !r.is_empty() {
+        serial_putc(r.next_u8());
+    }
+}
+
+pub fn serial_println(s: &const [u8]) {
+    serial_print(s);
+    serial_putc(b'\r');
+    serial_putc(b'\n');
+}
+
+pub fn serial_print_hex_u8(val: u8) {
+    serial_putc(u4_to_hex(val >> 4u8));
+    serial_putc(u4_to_hex(val & 0x0Fu8));
+}
+
+pub fn serial_print_bin_u8(val: u8) {
+    let mut mask: u8 = 0x80u8;
+    while mask != 0u8 {
+        if (val & mask) != 0u8 {
+            serial_putc(b'1');
+        } else {
+            serial_putc(b'0');
+        }
+        mask = mask >> 1u8;
+    }
+}
+
+pub fn serial_print_dec_i16(val_in: i16) {
+    let mut v: i16 = val_in;
+    if v < 0i16 {
+        serial_putc(b'-');
+        v = 0i16 -% v;
+    }
+    let u: u16 = v as u16;
+    if u >= 100u16 {
+        serial_putc(u4_to_hex((u / 100u16) as u8));
+    }
+    if u >= 10u16 {
+        serial_putc(u4_to_hex(((u % 100u16) / 10u16) as u8));
+    }
+    serial_putc(u4_to_hex((u % 10u16) as u8));
+}

@@ -1,0 +1,31 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+target ch559 : mcs51 {
+    space Data  : data  @ 0x08..0x7F;
+    space IData : idata @ 0x80..0xFF;
+    space XData : xdata @ 0x0000..0x17FF;
+    space Sfr   : sfr   @ 0x80..0xFF;
+    space Bit   : bit   @ 0x80..0xFF;
+    stack IStack @ 0x80..0xFF;
+
+    interrupt_controller Ch559Int {
+        disable => asm!("clr EA");
+        enable  => asm!("setb EA");
+        source Int0   @ irq(0);
+        source Timer0 @ irq(1);
+        source Int1   @ irq(2);
+        source Timer1 @ irq(3);
+        source Uart0  @ irq(4);
+        source Timer2 @ irq(5);
+        source Spi0   @ irq(6);
+        source Timer3 @ irq(7);
+        source Usb    @ irq(8);
+        source Adc    @ irq(9);
+        source Uart1  @ irq(10);
+        source Pwm1   @ irq(11);
+        source Gpio   @ irq(12);
+        source Wdog   @ irq(13);
+    }
+}

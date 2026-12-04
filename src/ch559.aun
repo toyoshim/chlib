@@ -1,0 +1,84 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use io::*;
+
+pub fn ch559_putchar(c: u8) {
+    while !TI {}
+    TI = false;
+    SBUF = c;
+}
+
+#[inline(always)]
+pub fn enter_safe_mode() {
+    SAFE_MOD = 0x55u8;
+    SAFE_MOD = 0xAAu8;
+}
+
+#[inline(always)]
+pub fn leave_safe_mode() {
+    SAFE_MOD = 0x00u8;
+}
+
+pub fn ch559_initialize() {
+    // Clock: Fosc = 12MHz, Fpll = 288MHz, Fsys = 288MHz / 6 = 48MHz
+    enter_safe_mode();
+    CLOCK_CFG = (CLOCK_CFG & (MASK_SYS_CK_DIV ^ 0xFFu8)) | 6u8;
+    PLL_CFG = (24u8 | (6u8 << 5u8));
+    leave_safe_mode();
+
+    // UART0 115200 TX at P0.3
+    P0_DIR = P0_DIR | 0x08u8;
+    P0_PU = P0_PU | 0x08u8;
+    PIN_FUNC = PIN_FUNC | B_UART0_PIN_X;
+
+    SM0 = false;
+    SM1 = true;
+
+    TMOD = TMOD | B_T1_M1;
+    T2MOD = T2MOD | (B_TMR_CLK | B_T1_CLK);
+    PCON = PCON | SMOD;
+    TH1 = 230u8; // 256 - 48MHz / 16 / 115200
+
+    TR1 = true;
+    TI = true;
+
+    // GPIO default: 5mA push-pull for port 0-3
+    PORT_CFG = 0x00u8;
+
+    // Note: bootloader jump on RESET_KEEP != 0 omitted in simulator-friendly default
+    // (can be enabled via explicit check_bootloader_reset() if needed).
+    RESET_KEEP = 1u8;
+}
+
+pub fn delay_u8_us(us: u8) {
+    let mut n: u8 = us;
+    while n > 0u8 {
+        let mut inner: u8 = 8u8;
+        loop {
+            inner = inner -% 1u8;
+            if inner == 0u8 {
+                break;
+            }
+        }
+        n = n -% 1u8;
+    }
+}
+
+pub fn delay_us(us: u32) {
+    let mut rem: u32 = us;
+    while rem > 255u32 {
+        delay_u8_us(255u8);
+        rem = rem -% 255u32;
+    }
+    delay_u8_us((rem & 0xFFu32) as u8);
+}
+
+pub fn delay_ms(ms: u32) {
+    let mut i: u32 = 0u32;
+    while i < ms {
+        delay_us(1000u32);
+        i = i +% 1u32;
+    }
+}

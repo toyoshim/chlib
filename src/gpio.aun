@@ -1,0 +1,113 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use io::*;
+
+pub enum PinMode : u8 {
+    Input = 0,
+    Output = 1,
+    InputPullup = 2,
+}
+
+pub enum Level : u8 {
+    Low = 0,
+    High = 1,
+}
+
+#[specialize(port, bit)]
+pub fn pin_mode(port: u8, bit: u8, mode: PinMode) {
+    let mask: u8 = 1u8 << bit;
+    let inv: u8 = mask ^ 0xFFu8;
+    if mode == PinMode::InputPullup {
+        match port {
+            0u8 => { P0_PU = P0_PU | mask; }
+            1u8 => { P1_PU = P1_PU | mask; }
+            2u8 => { P2_PU = P2_PU | mask; }
+            3u8 => { P3_PU = P3_PU | mask; }
+            4u8 => { P4_PU = P4_PU | mask; }
+            _ => {}
+        }
+    } else {
+        match port {
+            0u8 => { P0_PU = P0_PU & inv; }
+            1u8 => { P1_PU = P1_PU & inv; }
+            2u8 => { P2_PU = P2_PU & inv; }
+            3u8 => { P3_PU = P3_PU & inv; }
+            4u8 => { P4_PU = P4_PU & inv; }
+            _ => {}
+        }
+    }
+    if mode == PinMode::Output {
+        match port {
+            0u8 => { P0_DIR = P0_DIR | mask; }
+            1u8 => { P1_DIR = P1_DIR | mask; }
+            2u8 => { P2_DIR = P2_DIR | mask; }
+            3u8 => { P3_DIR = P3_DIR | mask; }
+            4u8 => { P4_DIR = P4_DIR | mask; }
+            _ => {}
+        }
+    } else {
+        match port {
+            0u8 => { P0_DIR = P0_DIR & inv; }
+            1u8 => { P1_DIR = P1_DIR & inv; }
+            2u8 => { P2_DIR = P2_DIR & inv; }
+            3u8 => { P3_DIR = P3_DIR & inv; }
+            4u8 => { P4_DIR = P4_DIR & inv; }
+            _ => {}
+        }
+    }
+}
+
+#[specialize(port, bit)]
+pub fn digital_write(port: u8, bit: u8, value: Level) {
+    let mask: u8 = 1u8 << bit;
+    if value == Level::High {
+        match port {
+            0u8 => { P0 = P0 | mask; }
+            1u8 => { P1 = P1 | mask; }
+            2u8 => { P2 = P2 | mask; }
+            3u8 => { P3 = P3 | mask; }
+            4u8 => { P4_OUT = P4_OUT | mask; }
+            _ => {}
+        }
+    } else {
+        let inv: u8 = mask ^ 0xFFu8;
+        match port {
+            0u8 => { P0 = P0 & inv; }
+            1u8 => { P1 = P1 & inv; }
+            2u8 => { P2 = P2 & inv; }
+            3u8 => { P3 = P3 & inv; }
+            4u8 => { P4_OUT = P4_OUT & inv; }
+            _ => {}
+        }
+    }
+}
+
+#[specialize(port, pin)]
+pub fn digital_read(port: u8, pin: u8) -> Level {
+    let v: u8 = match port {
+        0u8 => P0,
+        1u8 => P1,
+        2u8 => P2,
+        3u8 => P3,
+        4u8 => P4_IN,
+        _ => 0u8,
+    };
+    if (v & (1u8 << pin)) != 0u8 {
+        Level::High
+    } else {
+        Level::Low
+    }
+}
+
+pub fn gpio_enable_interrupt(ie: u8, high_priority: bool) {
+    GPIO_IE = ie;
+    IE_GPIO = true;
+    if high_priority {
+        IP_EX = IP_EX | B_IP_GPIO;
+    } else {
+        IP_EX = IP_EX & (B_IP_GPIO ^ 0xFFu8);
+    }
+    EA = true;
+}

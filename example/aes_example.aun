@@ -1,0 +1,70 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use ch559::*;
+use serial::*;
+use aes::*;
+
+// NIST FIPS 197 Appendix C.1 (AES-128 worked example).
+const AES_KEY: [u8; 16] = [
+    0x00u8, 0x01u8, 0x02u8, 0x03u8, 0x04u8, 0x05u8, 0x06u8, 0x07u8,
+    0x08u8, 0x09u8, 0x0Au8, 0x0Bu8, 0x0Cu8, 0x0Du8, 0x0Eu8, 0x0Fu8,
+];
+const AES_PLAINTEXT: [u8; 16] = [
+    0x00u8, 0x11u8, 0x22u8, 0x33u8, 0x44u8, 0x55u8, 0x66u8, 0x77u8,
+    0x88u8, 0x99u8, 0xAAu8, 0xBBu8, 0xCCu8, 0xDDu8, 0xEEu8, 0xFFu8,
+];
+const AES_EXPECTED: [u8; 16] = [
+    0x69u8, 0xC4u8, 0xE0u8, 0xD8u8, 0x6Au8, 0x7Bu8, 0x04u8, 0x30u8,
+    0xD8u8, 0xCDu8, 0xB7u8, 0x80u8, 0x70u8, 0xB4u8, 0xC5u8, 0x5Au8,
+];
+
+static mut ROUND_KEYS: [u8; 176] in XData;
+static mut CIPHERTEXT: [u8; 16] in XData;
+
+fn dump16_const(tag: &const [u8], b: &const [u8]) {
+    serial_print(tag);
+    let mut r: Cursor = Cursor::new(b);
+    while !r.is_empty() {
+        serial_print_hex_u8(r.next_u8());
+    }
+    serial_println("");
+}
+
+fn dump16_ram(tag: &const [u8], b: &[u8]) {
+    serial_print(tag);
+    let mut r: Cursor = Cursor::new(b);
+    while !r.is_empty() {
+        serial_print_hex_u8(r.next_u8());
+    }
+    serial_println("");
+}
+
+pub fn main() {
+    ch559_initialize();
+    serial_println("AES-128 Example (FIPS 197 C.1)");
+
+    aes128_key_expansion(&AES_KEY[..], &mut ROUND_KEYS[..]);
+    aes128_encrypt_block(&ROUND_KEYS[..], &AES_PLAINTEXT[..], &mut CIPHERTEXT[..]);
+
+    dump16_const("key:    ", &AES_KEY[..]);
+    dump16_const("pt:     ", &AES_PLAINTEXT[..]);
+    dump16_ram("ct:     ", &CIPHERTEXT[..]);
+    dump16_const("expect: ", &AES_EXPECTED[..]);
+
+    let mut ok: bool = true;
+    let mut i: u16 = 0u16;
+    while i < 16u16 {
+        if CIPHERTEXT[i] != AES_EXPECTED[i] {
+            ok = false;
+            break;
+        }
+        i = i +% 1u16;
+    }
+    if ok {
+        serial_println("PASS");
+    } else {
+        serial_println("FAIL");
+    }
+}

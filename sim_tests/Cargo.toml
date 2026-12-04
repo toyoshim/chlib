@@ -1,0 +1,9 @@
+[package]
+name = "chlib-sim-tests"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+aun-front = { path = "../third_party/aun/crates/aun-front" }
+aun-mcs51 = { path = "../third_party/aun/crates/aun-mcs51" }
+sim559 = { path = "../third_party/sim559" }

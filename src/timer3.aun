@@ -1,0 +1,106 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use io::*;
+
+#[owned_by(Timer3)]
+static mut SEC_FROM_INIT: u16 in Data = 0u16;
+
+#[interrupt(Timer3, using(1))]
+fn timer3_isr() {
+    SEC_FROM_INIT = SEC_FROM_INIT +% 1u16;
+    T3_STAT = T3_STAT | B_T3_IF_END;
+}
+
+fn timer3_tick_ge(tick: u16) -> bool {
+    let h: u8 = (tick >> 8u16) as u8;
+    let t: u8 = T3_COUNT_H;
+    if t < h {
+        return false;
+    }
+    if t > h {
+        return true;
+    }
+    let l: u8 = (tick & 0xFFu16) as u8;
+    let tl: u8 = T3_COUNT_L;
+    if tl >= l {
+        return true;
+    }
+    T3_COUNT_H > h
+}
+
+fn timer3_tick_le(tick: u16) -> bool {
+    let h: u8 = (tick >> 8u16) as u8;
+    let t: u8 = T3_COUNT_H;
+    if t > h {
+        return false;
+    }
+    if t < h {
+        return true;
+    }
+    let l: u8 = (tick & 0xFFu16) as u8;
+    let tl: u8 = T3_COUNT_L;
+    if tl > l {
+        return false;
+    }
+    T3_COUNT_H <= h
+}
+
+pub fn timer3_tick_init() {
+    // Setup Timer3 clock to 16kHz: Fsys(48MHz) / 3000 (0x0BB8) = 16kHz
+    T3_SETUP = T3_SETUP | B_T3_EN_CK_SE;
+    T3_CK_SE_L = 0xB8u8;
+    T3_CK_SE_H = 0x0Bu8;
+
+    // Setup Timer3 interrupt per 1 sec (16kHz / 0x3E80)
+    T3_SETUP = T3_SETUP & (B_T3_EN_CK_SE ^ 0xFFu8);
+    T3_END_L = 0x80u8;
+    T3_END_H = 0x3Eu8;
+    T3_CTRL = T3_CTRL | B_T3_CLR_ALL;
+    T3_CTRL = T3_CTRL & (B_T3_CLR_ALL ^ 0xFFu8);
+    T3_SETUP = T3_SETUP | B_T3_IE_END;
+    T3_CTRL = T3_CTRL | B_T3_CNT_EN;
+    T3_STAT = 0xFFu8;
+    IE_TMR3 = true;
+    EA = true;
+}
+
+pub fn timer3_tick_raw() -> u16 {
+    let mut tick: u16 = 0u16;
+    loop {
+        let h: u8 = T3_COUNT_H;
+        let l: u8 = T3_COUNT_L;
+        if h == T3_COUNT_H {
+            tick = ((h as u16) << 8u16) | (l as u16);
+            break;
+        }
+    }
+    tick
+}
+
+pub fn timer3_tick_from_usec(usec: u16) -> u16 {
+    (usec >> 6u16) +% 1u16
+}
+
+pub fn timer3_tick_msec() -> u16 {
+    timer3_tick_raw() >> 4u16
+}
+
+pub fn timer3_tick_sec() -> u16 {
+    critical {
+        SEC_FROM_INIT
+    }
+}
+
+pub fn timer3_tick_raw_between(begin: u16, end: u16) -> bool {
+    if begin < end {
+        timer3_tick_ge(begin) && timer3_tick_le(end)
+    } else {
+        timer3_tick_ge(begin) || timer3_tick_le(end)
+    }
+}
+
+pub fn timer3_tick_msec_between(begin: u16, end: u16) -> bool {
+    timer3_tick_raw_between(begin << 4u16, end << 4u16)
+}
