@@ -1,0 +1,49 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use io::*;
+
+pub fn adc_init() {
+    ADC_SETUP = B_ADC_POWER_EN;    // ADC power enabled
+    ADC_CK_SE = 4u8;               // Frequency division = 4
+    ADC_CTRL = 0u8;                // Manual sampling
+    ADC_EX_SW = B_ADC_RESOLUTION;  // 11-bit resolution
+}
+
+pub fn adc_select(ch: u8) {
+    let mask: u8 = 1u8 << ch;
+    P1_IE = P1_IE & (mask ^ 0xFFu8);
+    ADC_CHANN = mask;
+
+    // Trigger first sample
+    ADC_CTRL = ADC_CTRL | B_ADC_SAMPLE;
+    ADC_CTRL = ADC_CTRL & (B_ADC_SAMPLE ^ 0xFFu8);
+}
+
+pub fn adc_peek(value: &mut u16) -> bool {
+    if (ADC_STAT & B_ADC_IF_ACT) == 0u8 {
+        return false;
+    }
+
+    // Write 1 to clear completion flag
+    ADC_STAT = ADC_STAT | B_ADC_IF_ACT;
+
+    // Read 11-bit sample (H:L)
+    let hi: u16 = ADC_FIFO_H as u16;
+    let lo: u16 = ADC_FIFO_L as u16;
+    *value = (hi << 8u16) | lo;
+
+    // Trigger next sample
+    ADC_CTRL = ADC_CTRL | B_ADC_SAMPLE;
+    ADC_CTRL = ADC_CTRL & (B_ADC_SAMPLE ^ 0xFFu8);
+
+    true
+}
+
+pub fn adc_get(ch: u8) -> u16 {
+    adc_select(ch);
+    let mut value: u16 = 0u16;
+    while !adc_peek(&mut value) {}
+    value
+}

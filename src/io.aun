@@ -146,4 +146,40 @@ pub const B_T0_CLK: u8 = 0x10u8;
 pub const B_T1_CLK: u8 = 0x20u8;
 pub const B_TMR_CLK: u8 = 0x80u8;
 pub const B_UART0_PIN_X: u8 = 0x10u8;
+pub const B_PWM1_PIN_X: u8 = 0x80u8;
 pub const B_IP_GPIO: u8 = 0x40u8;
+
+// UART1
+pub const B_IER_PIN_MOD0: u8 = 0x10u8;
+pub const B_IER_PIN_MOD1: u8 = 0x20u8;
+pub const B_FCR_FIFO_EN: u8 = 0x01u8;
+pub const B_LCR_WORD_SZ0: u8 = 0x01u8;
+pub const B_LCR_WORD_SZ1: u8 = 0x02u8;
+pub const B_LCR_DLAB: u8 = 0x80u8;
+pub const B_MCR_HALF: u8 = 0x80u8;
+pub const B_LSR_DATA_RDY: u8 = 0x01u8;
+pub const B_LSR_OVER_ERR: u8 = 0x02u8;
+pub const B_LSR_T_FIFO_EMP: u8 = 0x20u8;
+pub const B_LSR_T_ALL_EMP: u8 = 0x40u8;
+pub const B_ALE_CLK_EN: u8 = 0x10u8;
+
+// PWM1
+pub const B_PWM_CLR_ALL: u8 = 0x02u8;
+pub const B_PWM_OUT_EN: u8 = 0x08u8;
+
+// ADC
+pub const B_ADC_IF_ACT: u8 = 0x10u8;
+pub const B_ADC_SAMPLE: u8 = 0x80u8;
+pub const B_ADC_POWER_EN: u8 = 0x04u8;
+pub const B_ADC_RESOLUTION: u8 = 0x04u8;
+
+// Flash / GLOBAL_CFG
+pub const B_DATA_WE: u8 = 0x04u8;
+pub const B_CODE_WE: u8 = 0x08u8;
+pub const ROM_CMD_PROG: u8 = 0x9Au8;
+pub const ROM_CMD_ERASE: u8 = 0xA6u8;
+pub const ROM_STATUS_OK: u8 = 0xC0u8;
+
+// GPIO Interrupts
+pub const B_IE_IO_EDGE: u8 = 0x80u8;
+pub const B_IE_RXD0_LO: u8 = 0x01u8;

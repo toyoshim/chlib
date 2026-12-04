@@ -457,4 +457,309 @@ pub fn main() {
             }
         }
     }
+
+    #[test]
+    fn phase2_uart1_tx_rx_on_sim559() {
+        let harness = r#"
+use ch559::*;
+use uart1::*;
+
+pub fn main() {
+    ch559_initialize();
+    uart1_init(UART1_P2, Uart1Speed::Baud115200);
+    uart1_send(b'H');
+    uart1_send(b'i');
+
+    // Echo 2 bytes injected into UART1 RX
+    let c0: u8 = uart1_recv();
+    let c1: u8 = uart1_recv();
+    uart1_send(c0);
+    uart1_send(c1);
+    while !uart1_sent() {}
+    loop {}
+}
+"#;
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/uart1.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_with_inline(&files, "uart1_test", harness, release);
+            let mut sim = Simulator::new();
+            sim.load_intel_hex(&out.intel_hex, true).expect("load hex");
+            // Let uart1_init() finish configuring FIFO and 115200 baud before injecting RX bytes.
+            sim.run(RunConfig {
+                duration_us: Some(500.0),
+                stop_on_halt: true,
+                ..Default::default()
+            });
+            sim.peripherals.uart1.inject_rx(b"OK");
+            let outcome = sim.run(RunConfig {
+                max_cycles: Some(2_000_000),
+                stop_on_halt: true,
+                ..Default::default()
+            });
+            let tx = String::from_utf8_lossy(&sim.peripherals.uart1.tx_log).to_string();
+            assert_eq!(
+                tx, "HiOK",
+                "uart1 test (release={release}) mismatch after {} cycles: {tx:?}",
+                outcome.cycles_executed
+            );
+        }
+    }
+
+    #[test]
+    fn phase2_pwm1_and_adc_on_sim559() {
+        let harness = r#"
+use adc::*;
+use ch559::*;
+use pwm1::*;
+use serial::*;
+
+pub fn main() {
+    ch559_initialize();
+    pwm1_init();
+    pwm1_duty(25u8, 100u8);
+
+    adc_init();
+    let v: u16 = adc_get(2u8);
+    serial_print("ADC:");
+    serial_print_hex_u8((v >> 8u16) as u8);
+    serial_print_hex_u8((v & 0xFFu16) as u8);
+    serial_println("");
+
+    pwm1_enable(false);
+    loop {}
+}
+"#;
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/pwm1.aun",
+            "src/adc.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_with_inline(&files, "pwm_adc_test", harness, release);
+            let mut sim = Simulator::new();
+            sim.load_intel_hex(&out.intel_hex, true).expect("load hex");
+            sim.peripherals.adc.set_channel_raw(2, 0x04D2); // 1234 (11-bit)
+            let _outcome = sim.run(RunConfig {
+                max_cycles: Some(2_000_000),
+                stop_on_halt: true,
+                ..Default::default()
+            });
+            let tx = String::from_utf8_lossy(&sim.peripherals.uart0.tx_log).to_string();
+            assert!(
+                tx.contains("ADC:04d2"),
+                "pwm/adc test (release={release}) missing ADC:04d2 in UART0:\n{tx}"
+            );
+            assert_eq!(sim.peripherals.timers.pwm_cycle, 100);
+            assert_eq!(sim.peripherals.timers.pwm_data, 25);
+            assert_eq!(sim.peripherals.timers.pwm_ctrl & 0x08, 0);
+        }
+    }
+
+    #[test]
+    fn phase2_flash_read_write_on_sim559() {
+        let harness = r#"
+use ch559::*;
+use flash::*;
+use serial::*;
+
+static mut WR_BUF: [u8; 4] in XData = [0x11u8, 0x22u8, 0x33u8, 0x44u8];
+static mut RD_BUF: [u8; 4] in XData = [0u8; 4];
+
+pub fn main() {
+    ch559_initialize();
+
+    let ok_init: bool = flash_init(0xCAFE_BABEu32, true);
+    let reject_hdr: bool = !flash_write(0u16, &WR_BUF);
+    let ok_wr: bool = flash_write(4u16, &WR_BUF);
+    let ok_rd: bool = flash_read(4u16, &mut RD_BUF);
+
+    if ok_init && reject_hdr && ok_wr && ok_rd
+        && RD_BUF[0] == 0x11u8
+        && RD_BUF[1] == 0x22u8
+        && RD_BUF[2] == 0x33u8
+        && RD_BUF[3] == 0x44u8
+    {
+        serial_println("FLASH:PASS");
+    } else {
+        serial_println("FLASH:FAIL");
+    }
+    loop {}
+}
+"#;
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/flash.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_with_inline(&files, "flash_test", harness, release);
+            let (_sim, tx, _cycles) = run_hex_uart0(&out.intel_hex, 5_000_000);
+            assert!(
+                tx.contains("FLASH:PASS"),
+                "flash test (release={release}) failed:\n{tx}"
+            );
+        }
+    }
+
+    #[test]
+    fn phase2_led_modes_on_sim559() {
+        let harness = r#"
+use ch559::*;
+use gpio::*;
+use led::*;
+use serial::*;
+
+pub fn main() {
+    ch559_initialize();
+    led_init(1u8, 5u8, Level::High);
+
+    led_mode(LedMode::On);
+    led_poll();
+    let on_lvl: Level = digital_read(1u8, 5u8);
+
+    led_mode(LedMode::Off);
+    led_poll();
+    let off_lvl: Level = digital_read(1u8, 5u8);
+
+    if on_lvl == Level::High && off_lvl == Level::Low {
+        serial_println("LED:PASS");
+    } else {
+        serial_println("LED:FAIL");
+    }
+    loop {}
+}
+"#;
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/gpio.aun",
+            "src/timer3.aun",
+            "src/led.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_with_inline(&files, "led_test", harness, release);
+            let (_sim, tx, _cycles) = run_hex_uart0(&out.intel_hex, 2_000_000);
+            assert!(
+                tx.contains("LED:PASS"),
+                "led test (release={release}) failed:\n{tx}"
+            );
+        }
+    }
+
+    #[test]
+    fn phase2_i2c_host_example_matches_sdcc_on_sim559() {
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/gpio.aun",
+            "src/timer3.aun",
+            "src/i2c.aun",
+            "example/i2c_host_example.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_files(&files, release);
+            let mut sim = Simulator::new();
+            sim.load_intel_hex(&out.intel_hex, true).expect("load hex");
+            sim.add_watchpoint(WatchpointTarget::Gpio { port: 0, pin: 1 }); // SCL
+            let mut scl_edges = 0usize;
+            let mut halted = false;
+            for _ in 0..500 {
+                let outcome = sim.run(RunConfig {
+                    max_cycles: Some(2_000_000),
+                    stop_on_halt: true,
+                    ..Default::default()
+                });
+                match outcome.stop_reason {
+                    StopReason::Watchpoint { .. } => scl_edges += 1,
+                    StopReason::HaltLoop { .. } => {
+                        halted = true;
+                        break;
+                    }
+                    other => panic!(
+                        "i2c_host_example (release={release}) unexpected stop: {other:?} (scl_edges={scl_edges})"
+                    ),
+                }
+            }
+            let tx = String::from_utf8_lossy(&sim.peripherals.uart0.tx_log).to_string();
+            assert!(
+                tx.contains("I2C Host Example"),
+                "i2c_host_example (release={release}) missing banner:\n{tx}"
+            );
+            assert!(
+                halted,
+                "i2c_host_example (release={release}) did not complete all I2C transfers (scl_edges={scl_edges})"
+            );
+            // 7 bytes * 9 SCL pulses * 2 edges + START/STOP/Repeated-START > 100 edges
+            assert!(
+                scl_edges >= 100,
+                "expected >= 100 SCL edges across 3 I2C transactions, got {scl_edges}"
+            );
+            if release {
+                print_aun_metrics("i2c_host_example", &out, Some(sim.cpu.cycles));
+                eprintln!("  SCL edges={scl_edges}");
+            }
+        }
+
+        let sdcc_ihx = repo_root().join("example/build/i2c_host_example.ihx");
+        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
+            let rom_bytes = intel_hex_code_bytes(&hex);
+            let (_sim, tx, cycles) = run_hex_uart0(&hex, 2_000_000);
+            assert!(tx.contains("I2C Host Example"));
+            eprintln!("[SDCC baseline] i2c_host_example: ROM={rom_bytes} B, sim559 cycles={cycles}");
+        }
+    }
+
+    #[test]
+    fn phase2_i2c_device_example_boots_on_sim559() {
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/gpio.aun",
+            "src/timer3.aun",
+            "src/i2c.aun",
+            "example/i2c_device_example.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_files(&files, release);
+            let (mut sim, tx, _cycles) = run_hex_uart0(&out.intel_hex, 500_000);
+            assert!(
+                tx.contains("I2C Device Example"),
+                "i2c_device_example (release={release}) missing banner:\n{tx}"
+            );
+            // GPIO_IE (0xCF) should have bIE_IO_EDGE (0x80) | bIE_RXD0_LO (0x01)
+            let gpio_ie = sim.peripherals.read_sfr(0xCF, false, &sim.memory);
+            assert_eq!(
+                gpio_ie & 0x81,
+                0x81,
+                "expected GPIO_IE to enable edge + RXD0_LO (GPIO_IE=0x{gpio_ie:02X})"
+            );
+            if release {
+                print_aun_metrics("i2c_device_example", &out, None);
+            }
+        }
+
+        let sdcc_ihx = repo_root().join("example/build/i2c_device_example.ihx");
+        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
+            let rom_bytes = intel_hex_code_bytes(&hex);
+            let (_sim, tx, _cycles) = run_hex_uart0(&hex, 500_000);
+            assert!(tx.contains("I2C Device Example"));
+            eprintln!("[SDCC baseline] i2c_device_example: ROM={rom_bytes} B");
+        }
+    }
 }

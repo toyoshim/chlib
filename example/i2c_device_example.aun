@@ -1,0 +1,43 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use ch559::*;
+use i2c::*;
+use serial::*;
+
+pub fn main() {
+    ch559_initialize();
+    serial_println("I2C Device Example");
+
+    let _ok: bool = i2c_init_device(I2cSda::P0_2, 0x50u8, 0x55u8);
+
+    loop {
+        let mut ev: u16 = 0u16;
+        if i2c_device_pop_event(&mut ev) {
+            let kind: u8 = (ev >> 8u16) as u8;
+            let payload: u8 = (ev & 0xFFu16) as u8;
+            match kind {
+                I2C_EV_START_WRITE => {
+                    serial_print("ADDR: $");
+                    serial_print_hex_u8(payload);
+                    serial_println(", dir: 0");
+                }
+                I2C_EV_START_READ => {
+                    serial_print("ADDR: $");
+                    serial_print_hex_u8(payload);
+                    serial_println(", dir: 1");
+                }
+                I2C_EV_WRITE => {
+                    serial_print("DATA: $");
+                    serial_print_hex_u8(payload);
+                    serial_println("");
+                }
+                I2C_EV_READ => {
+                    serial_println("READ");
+                }
+                _ => {}
+            }
+        }
+    }
+}

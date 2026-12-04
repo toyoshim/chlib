@@ -1,0 +1,169 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use ch559::*;
+use io::*;
+
+const FLASH_SIZE: u16 = 0x0400u16;
+const DATA_FLASH_BASE: u16 = 0xF000u16;
+const CODE_FLASH_BASE: u16 = 0xEC00u16;
+
+static mut FLASH_MAGIC: u32 in Data = 0u32;
+
+extern "asm" {
+    fn chlib_flash_read_code_u8(addr: u16 in dptr) -> u8 in a;
+}
+
+#[export_name = "_chlib_flash_read_code_u8"]
+#[naked]
+pub unsafe fn asm_chlib_flash_read_code_u8() {
+    asm!(
+        "clr a",
+        "movc a, @a+dptr",
+        "ret"
+    );
+}
+
+fn read_code_u8(addr: u16) -> u8 {
+    unsafe { chlib_flash_read_code_u8(addr) }
+}
+
+fn read_code_u32(addr: u16) -> u32 {
+    let b0: u32 = read_code_u8(addr) as u32;
+    let b1: u32 = read_code_u8(addr +% 1u16) as u32;
+    let b2: u32 = read_code_u8(addr +% 2u16) as u32;
+    let b3: u32 = read_code_u8(addr +% 3u16) as u32;
+    b0 | (b1 << 8u32) | (b2 << 16u32) | (b3 << 24u32)
+}
+
+fn flash_enter() {
+    enter_safe_mode();
+    GLOBAL_CFG = GLOBAL_CFG | (B_DATA_WE | B_CODE_WE);
+    leave_safe_mode();
+}
+
+fn flash_leave() {
+    enter_safe_mode();
+    GLOBAL_CFG = GLOBAL_CFG & ((B_DATA_WE | B_CODE_WE) ^ 0xFFu8);
+    leave_safe_mode();
+}
+
+fn flash_erase(addr: u16) -> bool {
+    flash_enter();
+    ROM_ADDR_H = (addr >> 8u16) as u8;
+    ROM_ADDR_L = (addr & 0xFFu16) as u8;
+    ROM_CTRL = ROM_CMD_ERASE;
+    let result: bool = ROM_STATUS == ROM_STATUS_OK;
+    flash_leave();
+    result
+}
+
+fn flash_prog_word(addr: u16, lo: u8, hi: u8) -> bool {
+    ROM_ADDR_H = (addr >> 8u16) as u8;
+    ROM_ADDR_L = (addr & 0xFFu16) as u8;
+    ROM_DATA_L = lo;
+    ROM_DATA_H = hi;
+    ROM_CTRL = ROM_CMD_PROG;
+    ROM_STATUS == ROM_STATUS_OK
+}
+
+fn flash_restore() -> bool {
+    if !flash_erase(DATA_FLASH_BASE) {
+        return false;
+    }
+    flash_enter();
+    let mut result: bool = true;
+    let mut i: u16 = FLASH_SIZE -% 2u16;
+    loop {
+        let lo: u8 = read_code_u8(CODE_FLASH_BASE +% i);
+        let hi: u8 = read_code_u8(CODE_FLASH_BASE +% i +% 1u16);
+        if !flash_prog_word(DATA_FLASH_BASE +% i, lo, hi) {
+            result = false;
+            break;
+        }
+        if i == 0u16 {
+            break;
+        }
+        i = i -% 2u16;
+    }
+    flash_leave();
+    result
+}
+
+pub fn flash_init(new_magic: u32, force: bool) -> bool {
+    FLASH_MAGIC = new_magic;
+    if FLASH_MAGIC == read_code_u32(DATA_FLASH_BASE) {
+        return true;
+    }
+    if FLASH_MAGIC == read_code_u32(CODE_FLASH_BASE) {
+        return flash_restore();
+    }
+    if !force || !flash_erase(DATA_FLASH_BASE) {
+        return false;
+    }
+    flash_enter();
+    let mut result: bool = true;
+    let b0: u8 = (FLASH_MAGIC & 0xFFu32) as u8;
+    let b1: u8 = ((FLASH_MAGIC >> 8u32) & 0xFFu32) as u8;
+    let b2: u8 = ((FLASH_MAGIC >> 16u32) & 0xFFu32) as u8;
+    let b3: u8 = ((FLASH_MAGIC >> 24u32) & 0xFFu32) as u8;
+    if !flash_prog_word(DATA_FLASH_BASE, b0, b1) {
+        result = false;
+    }
+    if !flash_prog_word(DATA_FLASH_BASE +% 2u16, b2, b3) {
+        result = false;
+    }
+    flash_leave();
+    result
+}
+
+pub fn flash_write(offset: u16, data: &[u8]) -> bool {
+    // Protect magic header region.
+    if offset < 4u16 {
+        return false;
+    }
+    let size: u16 = data.len() as u16;
+    let end: u16 = offset +% size;
+    flash_erase(CODE_FLASH_BASE);
+    flash_enter();
+    let mut result: bool = true;
+    let mut i: u16 = FLASH_SIZE -% 2u16;
+    loop {
+        let i1: u16 = i +% 1u16;
+        let hi: u8 = if offset <= i1 && i1 < end {
+            data[i1 -% offset]
+        } else {
+            read_code_u8(DATA_FLASH_BASE +% i1)
+        };
+        let lo: u8 = if offset <= i && i < end {
+            data[i -% offset]
+        } else {
+            read_code_u8(DATA_FLASH_BASE +% i)
+        };
+        if !flash_prog_word(CODE_FLASH_BASE +% i, lo, hi) {
+            result = false;
+            break;
+        }
+        if i == 0u16 {
+            break;
+        }
+        i = i -% 2u16;
+    }
+    flash_leave();
+    flash_restore();
+    result
+}
+
+pub fn flash_read(offset: u16, data: &mut [u8]) -> bool {
+    if FLASH_MAGIC != read_code_u32(DATA_FLASH_BASE) {
+        return false;
+    }
+    let size: u16 = data.len() as u16;
+    let mut i: u16 = 0u16;
+    while i < size {
+        data[i] = read_code_u8(DATA_FLASH_BASE +% offset +% i);
+        i = i +% 1u16;
+    }
+    true
+}

@@ -1,0 +1,30 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use ch559::*;
+use i2c::*;
+use serial::*;
+
+pub fn main() {
+    ch559_initialize();
+    serial_println("I2C Host Example");
+
+    let _ok: bool = i2c_init_host(I2cSda::P0_2);
+
+    let _a0: bool = i2c_begin(0x08u8, I2cDir::Write);
+    let _w0: bool = i2c_write(0xA0u8);
+    i2c_end();
+
+    let _a1: bool = i2c_begin(0x08u8, I2cDir::Read);
+    let _r1: u8 = i2c_read();
+    i2c_end();
+
+    let _a2: bool = i2c_begin(0x08u8, I2cDir::Write);
+    let _w2: bool = i2c_write(0xA0u8);
+    let _a3: bool = i2c_begin(0x08u8, I2cDir::Read); // Repeated start
+    let _r3: u8 = i2c_read();
+    i2c_end();
+
+    loop {}
+}

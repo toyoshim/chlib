@@ -1,0 +1,130 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use gpio::*;
+use timer3::*;
+
+pub enum LedMode : u8 {
+    On = 0,
+    Blink = 1,
+    FastBlink = 2,
+    FasterBlink = 3,
+    BlinkTwice = 4,
+    BlinkThreeTimes = 5,
+    Off = 6,
+}
+
+pub enum LedShot : u8 {
+    PulseOnce = 0,
+    PulseTwice = 1,
+    PulseThreeTimes = 2,
+    PulseFourTimes = 3,
+    PulseFiveTimes = 4,
+    PulseSixTimes = 5,
+}
+
+const LED_OFF: u8 = 0u8;
+const LED_ON: u8 = 1u8;
+const LED_END: u8 = 0xFFu8;
+
+const LED_PATTERNS: [u8; 56] = [
+    // On
+    LED_ON, LED_ON, LED_ON, LED_ON, LED_ON, LED_ON, LED_ON, LED_ON,
+    // Blink
+    LED_ON, LED_ON, LED_ON, LED_ON, LED_OFF, LED_OFF, LED_OFF, LED_OFF,
+    // FastBlink
+    LED_ON, LED_ON, LED_OFF, LED_OFF, LED_ON, LED_ON, LED_OFF, LED_OFF,
+    // FasterBlink
+    LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF,
+    // BlinkTwice
+    LED_ON, LED_OFF, LED_ON, LED_OFF, LED_OFF, LED_OFF, LED_OFF, LED_OFF,
+    // BlinkThreeTimes
+    LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_OFF, LED_OFF,
+    // Off
+    LED_OFF, LED_OFF, LED_OFF, LED_OFF, LED_OFF, LED_OFF, LED_OFF, LED_OFF,
+];
+
+const LED_SHOTS: [u8; 120] = [
+    // PulseOnce
+    LED_OFF, LED_ON, LED_OFF, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END,
+    LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END,
+    // PulseTwice
+    LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_END, LED_END, LED_END, LED_END, LED_END,
+    LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END,
+    // PulseThreeTimes
+    LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_END, LED_END, LED_END,
+    LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END,
+    // PulseFourTimes
+    LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_END,
+    LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END,
+    // PulseFiveTimes
+    LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON,
+    LED_OFF, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END,
+    // PulseSixTimes
+    LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON, LED_OFF, LED_ON,
+    LED_OFF, LED_ON, LED_OFF, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END,
+];
+
+static mut LED_PORT: u8 in Data = 0u8;
+static mut LED_PIN: u8 in Data = 0u8;
+static mut LED_MODE: u8 in Data = 0u8;
+static mut LED_SHOT: u8 in Data = LED_END;
+static mut LED_SHOT_START: u16 in Data = 0u16;
+static mut LED_SHOT_PHASE: u8 in Data = 0u8;
+static mut LED_POLARITY: u8 in Data = 0u8;
+
+fn led_drive(st: u8) {
+    let lvl: Level = if st == LED_POLARITY {
+        Level::High
+    } else {
+        Level::Low
+    };
+    digital_write(LED_PORT, LED_PIN, lvl);
+}
+
+pub fn led_init(port: u8, pin: u8, polarity: Level) {
+    LED_PORT = port;
+    LED_PIN = pin;
+    LED_MODE = 0u8;
+    LED_SHOT = LED_END;
+    LED_POLARITY = if polarity == Level::High { LED_ON } else { LED_OFF };
+    pin_mode(port, pin, PinMode::Output);
+    timer3_tick_init();
+}
+
+pub fn led_mode(mode: LedMode) {
+    LED_MODE = (mode as u8) & 7u8;
+}
+
+pub fn led_oneshot(shot: LedShot) {
+    LED_SHOT = shot as u8;
+    LED_SHOT_START = timer3_tick_msec();
+    LED_SHOT_PHASE = 0u8;
+}
+
+pub fn led_poll() {
+    if LED_SHOT != LED_END {
+        if !timer3_tick_msec_between(LED_SHOT_START, LED_SHOT_START +% 50u16) {
+            LED_SHOT_PHASE = LED_SHOT_PHASE +% 1u8;
+            if LED_SHOT_PHASE >= 20u8 {
+                LED_SHOT = LED_END;
+                led_drive(LED_END);
+                return;
+            }
+            let idx: u16 = ((LED_SHOT as u16) * 20u16) +% (LED_SHOT_PHASE as u16);
+            let st: u8 = LED_SHOTS[idx];
+            if st == LED_END {
+                LED_SHOT = LED_END;
+            } else {
+                LED_SHOT_START = timer3_tick_msec();
+            }
+            led_drive(st);
+        }
+        return;
+    }
+    let phase: u16 = (timer3_tick_msec() / 125u16) & 7u16;
+    let m: u8 = if LED_MODE > 6u8 { 6u8 } else { LED_MODE };
+    let idx: u16 = ((m as u16) << 3u16) | phase;
+    led_drive(LED_PATTERNS[idx]);
+}
