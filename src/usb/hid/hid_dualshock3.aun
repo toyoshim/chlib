@@ -1,0 +1,105 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use hid_types::*;
+use usb::*;
+use usb_host::*;
+
+const DS3_CONNECTED: u8 = 0u8;
+const DS3_IDLE: u8 = 1u8;
+const DS3_GET_RPT_01: u8 = 2u8;
+const DS3_GET_RPT_F2: u8 = 3u8;
+const DS3_GET_RPT_F5: u8 = 4u8;
+const DS3_READY: u8 = 5u8;
+
+static mut DS3_EMPTY: [u8; 1] in XData = [0u8; 1];
+
+pub fn hid_dualshock3_check_device_desc(
+    info: &mut HidInfo,
+    uinfo: &mut UsbInfo,
+    vid: u16,
+    pid: u16,
+) -> bool {
+    if vid == 0x054Cu16 && pid == 0x0268u16 {
+        info.dev_type = HID_TYPE_PS3;
+        uinfo.drv_state = DS3_CONNECTED;
+        return true;
+    }
+    false
+}
+
+pub fn hid_dualshock3_initialize(info: &mut HidInfo) {
+    info.button[0] = 23u16;
+    info.button[1] = 22u16;
+    info.button[2] = 21u16;
+    info.button[3] = 20u16;
+    info.button[4] = 18u16;
+    info.button[5] = 19u16;
+    info.button[6] = 16u16;
+    info.button[7] = 17u16;
+    info.button[8] = 8u16;
+    info.button[9] = 11u16;
+    info.button[10] = 9u16;
+    info.button[11] = 10u16;
+    info.button[12] = 24u16;
+
+    info.dpad[0] = 12u16;
+    info.dpad[1] = 14u16;
+    info.dpad[2] = 15u16;
+    info.dpad[3] = 13u16;
+
+    info.axis[4] = 136u16;
+    info.axis_size[4] = 8u8;
+    info.axis_shift[4] = 0u8;
+    info.axis_sign[4] = false;
+    info.axis_polarity[4] = false;
+
+    info.axis[5] = 144u16;
+    info.axis_size[5] = 8u8;
+    info.axis_shift[5] = 0u8;
+    info.axis_sign[5] = false;
+    info.axis_polarity[5] = false;
+}
+
+pub fn hid_dualshock3_report(
+    info: &HidInfo,
+    uinfo: &UsbInfo,
+    first_byte: u8,
+    size: u16,
+) -> bool {
+    if info.dev_type != HID_TYPE_PS3 {
+        return false;
+    }
+    if size == 0u16 || uinfo.drv_state != DS3_READY || first_byte != info.report_id {
+        return true;
+    }
+    false
+}
+
+pub fn hid_dualshock3_poll(hub: u8, info: &HidInfo, uinfo: &mut UsbInfo) {
+    if uinfo.drv_state == DS3_CONNECTED {
+        let req: UsbSetupReq = UsbSetupReq {
+            req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE,
+            request: USB_HID_SET_IDLE,
+            value: 0u16,
+            index: 0u16,
+            length: 0u16,
+        };
+        let _ok: bool = usb_host_setup(hub, &req, &DS3_EMPTY);
+        uinfo.drv_state = DS3_IDLE;
+    } else if uinfo.drv_state == DS3_IDLE {
+        let _ok: bool = usb_host_hid_get_report(hub, 3u8, info.report_id, 64u8);
+        uinfo.drv_state = DS3_GET_RPT_01;
+    } else if uinfo.drv_state == DS3_GET_RPT_01 {
+        let _ok: bool = usb_host_hid_get_report(hub, 3u8, 0xF2u8, 64u8);
+        uinfo.drv_state = DS3_GET_RPT_F2;
+    } else if uinfo.drv_state == DS3_GET_RPT_F2 {
+        let _ok: bool = usb_host_hid_get_report(hub, 3u8, 0xF5u8, 64u8);
+        uinfo.drv_state = DS3_GET_RPT_F5;
+    } else if uinfo.drv_state == DS3_GET_RPT_F5 {
+        uinfo.drv_state = DS3_READY;
+    } else if uinfo.drv_state == DS3_READY {
+        let _ok: bool = usb_host_in(hub, uinfo.ep_in, 64u8);
+    }
+}

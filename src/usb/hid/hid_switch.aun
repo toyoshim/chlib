@@ -1,0 +1,239 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use hid_types::*;
+use usb_host::*;
+
+const SW_CONNECTED: u8 = 0u8;
+const SW_REQ_MAC: u8 = 1u8;
+const SW_REQ_MAC_IN: u8 = 2u8;
+const SW_REQ_MAC_RECV: u8 = 3u8;
+const SW_HANDSHAKE: u8 = 4u8;
+const SW_HANDSHAKE_IN: u8 = 5u8;
+const SW_HANDSHAKE_RECV: u8 = 6u8;
+const SW_BAUDRATE: u8 = 7u8;
+const SW_BAUDRATE_IN: u8 = 8u8;
+const SW_BAUDRATE_RECV: u8 = 9u8;
+const SW_HANDSHAKE2: u8 = 10u8;
+const SW_HANDSHAKE2_IN: u8 = 11u8;
+const SW_HANDSHAKE2_RECV: u8 = 12u8;
+const SW_NO_TIMEOUT: u8 = 13u8;
+const SW_NO_TIMEOUT_IN: u8 = 14u8;
+const SW_NO_TIMEOUT_RECV: u8 = 15u8;
+const SW_NO_TIMEOUT2: u8 = 16u8;
+const SW_NO_TIMEOUT2_IN: u8 = 17u8;
+const SW_NO_TIMEOUT2_RECV: u8 = 18u8;
+const SW_PLAYER_LED: u8 = 19u8;
+const SW_PLAYER_LED_IN: u8 = 20u8;
+const SW_PLAYER_LED_RECV: u8 = 21u8;
+const SW_HOME_LED: u8 = 22u8;
+const SW_HOME_LED_IN: u8 = 23u8;
+const SW_HOME_LED_RECV: u8 = 24u8;
+const SW_REPORT_MODE: u8 = 25u8;
+const SW_REPORT_MODE_IN: u8 = 26u8;
+const SW_REPORT_MODE_RECV: u8 = 27u8;
+const SW_INITIALIZED: u8 = 28u8;
+
+static mut SW_JOYCON: [u8; 2] in XData = [0u8, 0u8];
+static mut SW_DATA3: [u8; 2] in XData = [0u8, 0u8];
+static mut SW_DATA4: [u8; 2] in XData = [0u8, 0u8];
+static mut SW_CMD_BUF: [u8; 64] in XData = [0u8; 64];
+static mut SW_SHORT_CMD: [u8; 2] in XData = [0x80u8, 0x01u8];
+
+fn fill_sub_command(uinfo: &mut UsbInfo, sub_cmd: u8, p0: u8, p1: u8, p2: u8, p3: u8, p_len: u8) {
+    SW_CMD_BUF[0] = 0x01u8;
+    SW_CMD_BUF[1] = uinfo.cmd_count;
+    uinfo.cmd_count = uinfo.cmd_count +% 1u8;
+    SW_CMD_BUF[2] = 0x00u8;
+    SW_CMD_BUF[3] = 0x01u8;
+    SW_CMD_BUF[4] = 0x40u8;
+    SW_CMD_BUF[5] = 0x40u8;
+    SW_CMD_BUF[6] = 0x00u8;
+    SW_CMD_BUF[7] = 0x01u8;
+    SW_CMD_BUF[8] = 0x40u8;
+    SW_CMD_BUF[9] = 0x40u8;
+    SW_CMD_BUF[10] = sub_cmd;
+    let mut i: u16 = 11u16;
+    while i < 64u16 {
+        SW_CMD_BUF[i] = 0u8;
+        i = i +% 1u16;
+    }
+    if p_len >= 1u8 { SW_CMD_BUF[11] = p0; }
+    if p_len >= 2u8 { SW_CMD_BUF[12] = p1; }
+    if p_len >= 3u8 { SW_CMD_BUF[13] = p2; }
+    if p_len >= 4u8 { SW_CMD_BUF[14] = p3; }
+}
+
+pub fn hid_switch_check_device_desc(
+    info: &mut HidInfo,
+    uinfo: &mut UsbInfo,
+    vid: u16,
+    pid: u16,
+) -> bool {
+    if vid == 0x057Eu16 && (pid == 0x2009u16 || pid == 0x200Eu16) {
+        info.dev_type = HID_TYPE_SWITCH;
+        uinfo.drv_state = SW_CONNECTED;
+        return true;
+    }
+    false
+}
+
+pub fn hid_switch_initialize(info: &mut HidInfo) -> bool {
+    if info.dev_type != HID_TYPE_SWITCH {
+        return false;
+    }
+    hid_info_clear_fields(info);
+    info.report_size = 512u16;
+    info.axis[0] = 40u16;
+    info.axis_size[0] = 12u8;
+    info.axis[1] = 52u16;
+    info.axis_size[1] = 12u8;
+    info.axis_polarity[1] = true;
+    info.axis[2] = 64u16;
+    info.axis_size[2] = 12u8;
+    info.axis[3] = 76u16;
+    info.axis_size[3] = 12u8;
+    info.axis_polarity[3] = true;
+    info.dpad[0] = 33u16;
+    info.dpad[1] = 32u16;
+    info.dpad[2] = 35u16;
+    info.dpad[3] = 34u16;
+    info.button[0] = 16u16;
+    info.button[1] = 18u16;
+    info.button[2] = 19u16;
+    info.button[3] = 17u16;
+    info.button[4] = 38u16;
+    info.button[5] = 22u16;
+    info.button[6] = 39u16;
+    info.button[7] = 23u16;
+    info.button[8] = 24u16;
+    info.button[9] = 25u16;
+    info.button[10] = 27u16;
+    info.button[11] = 26u16;
+    info.report_id = 0x30u8;
+    true
+}
+
+pub fn hid_switch_report(
+    hub: u8,
+    info: &HidInfo,
+    uinfo: &mut UsbInfo,
+    data: &mut [u8],
+    size: u16,
+) -> bool {
+    if info.dev_type != HID_TYPE_SWITCH {
+        return false;
+    }
+    if size == 0u16 {
+        if uinfo.drv_state != SW_INITIALIZED {
+            uinfo.drv_state = uinfo.drv_state -% 1u8;
+        }
+        return true;
+    }
+    let h: u16 = hub as u16;
+    if uinfo.drv_state == SW_INITIALIZED && data[0] == 0x30u8 {
+        if SW_JOYCON[h] != 0u8 {
+            SW_DATA3[h] = data[3];
+            SW_DATA4[h] = data[4];
+            return true;
+        }
+        data[3] = data[3] | SW_DATA3[h];
+        data[4] = data[4] | SW_DATA4[h];
+        return false;
+    }
+
+    let st: u8 = uinfo.drv_state;
+    let mut matched: bool = false;
+    if st == SW_REQ_MAC_RECV {
+        matched = data[0] == 0x81u8 && data[1] == 0x01u8;
+    } else if st == SW_HANDSHAKE_RECV || st == SW_HANDSHAKE2_RECV {
+        matched = data[0] == 0x81u8 && data[1] == 0x02u8;
+    } else if st == SW_BAUDRATE_RECV {
+        matched = data[0] == 0x81u8 && data[1] == 0x03u8;
+    } else if st == SW_NO_TIMEOUT_RECV {
+        matched = true;
+    } else if st == SW_NO_TIMEOUT2_RECV {
+        matched = data[0] == 0x21u8 && data[14] == 0x33u8;
+    } else if st == SW_PLAYER_LED_RECV {
+        matched = data[0] == 0x21u8 && data[14] == 0x30u8;
+    } else if st == SW_HOME_LED_RECV {
+        matched = data[0] == 0x21u8 && data[14] == 0x38u8;
+    } else if st == SW_REPORT_MODE_RECV {
+        matched = data[0] == 0x21u8 && data[14] == 0x03u8;
+    } else {
+        return true;
+    }
+
+    if !matched {
+        uinfo.drv_state = uinfo.drv_state -% 1u8;
+        return true;
+    }
+    uinfo.drv_state = uinfo.drv_state +% 1u8;
+    if uinfo.drv_state == SW_INITIALIZED {
+        if uinfo.pid == 0x200Eu16 && SW_JOYCON[h] == 0u8 {
+            SW_JOYCON[h] = 1u8;
+            uinfo.drv_state = SW_REQ_MAC;
+        }
+    }
+    true
+}
+
+pub fn hid_switch_poll(hub: u8, uinfo: &mut UsbInfo) {
+    let h: u16 = hub as u16;
+    let ep: u8 = if SW_JOYCON[h] == 0u8 { 1u8 } else { 2u8 };
+    let st: u8 = uinfo.drv_state;
+    if st == SW_CONNECTED {
+        SW_JOYCON[h] = 0u8;
+        SW_DATA3[h] = 0u8;
+        SW_DATA4[h] = 0u8;
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_REQ_MAC {
+        SW_SHORT_CMD[0] = 0x80u8;
+        SW_SHORT_CMD[1] = 0x01u8;
+        let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_HANDSHAKE || st == SW_HANDSHAKE2 {
+        SW_SHORT_CMD[0] = 0x80u8;
+        SW_SHORT_CMD[1] = 0x02u8;
+        let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_BAUDRATE {
+        SW_SHORT_CMD[0] = 0x80u8;
+        SW_SHORT_CMD[1] = 0x03u8;
+        let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_NO_TIMEOUT {
+        SW_SHORT_CMD[0] = 0x80u8;
+        SW_SHORT_CMD[1] = 0x04u8;
+        let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_NO_TIMEOUT2 {
+        fill_sub_command(uinfo, 0x33u8, 0u8, 0u8, 0u8, 0u8, 0u8);
+        let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_PLAYER_LED {
+        fill_sub_command(uinfo, 0x30u8, 1u8 +% hub, 0u8, 0u8, 0u8, 1u8);
+        let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_HOME_LED {
+        fill_sub_command(uinfo, 0x38u8, 0x01u8, 0xF0u8, 0xF0u8, 0x00u8, 4u8);
+        let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_REPORT_MODE {
+        fill_sub_command(uinfo, 0x03u8, 0x30u8, 0u8, 0u8, 0u8, 1u8);
+        let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_REQ_MAC_IN || st == SW_HANDSHAKE_IN || st == SW_HANDSHAKE2_IN
+        || st == SW_BAUDRATE_IN || st == SW_NO_TIMEOUT_IN || st == SW_NO_TIMEOUT2_IN
+        || st == SW_PLAYER_LED_IN || st == SW_HOME_LED_IN || st == SW_REPORT_MODE_IN
+    {
+        let _ok: bool = usb_host_in_data0(hub, ep, 64u8);
+        uinfo.drv_state = st +% 1u8;
+    } else if st == SW_INITIALIZED {
+        let _ok: bool = usb_host_in_data0(hub, ep, 64u8);
+        if uinfo.pid == 0x200Eu16 {
+            SW_JOYCON[h] = (SW_JOYCON[h] +% 1u8) & 1u8;
+        }
+    }
+}

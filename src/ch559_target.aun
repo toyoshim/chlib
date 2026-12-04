@@ -5,8 +5,8 @@
 target ch559 : mcs51 {
     space Data  : data  @ 0x08..0x7F;
     space IData : idata @ 0x80..0xFF;
-    // 0x0000..0x17FF: 6KB on-chip XRAM; 0x2446..0x244F: USB XBUS MMIO registers.
-    space XData : xdata @ 0x0000..0x24FF;
+    space XData : xdata @ 0x0000..0x17FF;
+    space XMmio : xdata @ 0x2440..0x24FF;
     space Sfr   : sfr   @ 0x80..0xFF;
     space Bit   : bit   @ 0x80..0xFF;
     stack IStack @ 0x80..0xFF;

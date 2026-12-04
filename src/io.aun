@@ -185,21 +185,21 @@ pub const B_IE_IO_EDGE: u8 = 0x80u8;
 pub const B_IE_RXD0_LO: u8 = 0x01u8;
 
 // USB XRAM-mapped MMIO registers (0x2446..0x244F)
-pub volatile static mut UEP4_1_MOD: u8 in XData @ 0x2446;
-pub volatile static mut UEP2_3_MOD: u8 in XData @ 0x2447;
-pub volatile static mut UH_EP_MOD: u8 in XData @ 0x2447;
-pub volatile static mut UEP0_DMA_H: u8 in XData @ 0x2448;
-pub volatile static mut UEP0_DMA_L: u8 in XData @ 0x2449;
-pub volatile static mut UEP1_DMA_H: u8 in XData @ 0x244A;
-pub volatile static mut UEP1_DMA_L: u8 in XData @ 0x244B;
-pub volatile static mut UEP2_DMA_H: u8 in XData @ 0x244C;
-pub volatile static mut UEP2_DMA_L: u8 in XData @ 0x244D;
-pub volatile static mut UEP3_DMA_H: u8 in XData @ 0x244E;
-pub volatile static mut UEP3_DMA_L: u8 in XData @ 0x244F;
-pub volatile static mut UH_RX_DMA_H: u8 in XData @ 0x244C;
-pub volatile static mut UH_RX_DMA_L: u8 in XData @ 0x244D;
-pub volatile static mut UH_TX_DMA_H: u8 in XData @ 0x244E;
-pub volatile static mut UH_TX_DMA_L: u8 in XData @ 0x244F;
+pub volatile static mut UEP4_1_MOD: u8 in XMmio @ 0x2446;
+pub volatile static mut UEP2_3_MOD: u8 in XMmio @ 0x2447;
+pub volatile static mut UH_EP_MOD: u8 in XMmio @ 0x2447;
+pub volatile static mut UEP0_DMA_H: u8 in XMmio @ 0x2448;
+pub volatile static mut UEP0_DMA_L: u8 in XMmio @ 0x2449;
+pub volatile static mut UEP1_DMA_H: u8 in XMmio @ 0x244A;
+pub volatile static mut UEP1_DMA_L: u8 in XMmio @ 0x244B;
+pub volatile static mut UEP2_DMA_H: u8 in XMmio @ 0x244C;
+pub volatile static mut UEP2_DMA_L: u8 in XMmio @ 0x244D;
+pub volatile static mut UEP3_DMA_H: u8 in XMmio @ 0x244E;
+pub volatile static mut UEP3_DMA_L: u8 in XMmio @ 0x244F;
+pub volatile static mut UH_RX_DMA_H: u8 in XMmio @ 0x244C;
+pub volatile static mut UH_RX_DMA_L: u8 in XMmio @ 0x244D;
+pub volatile static mut UH_TX_DMA_H: u8 in XMmio @ 0x244E;
+pub volatile static mut UH_TX_DMA_L: u8 in XMmio @ 0x244F;
 
 // USB status / control bitfields
 pub const MASK_UIS_ENDP: u8 = 0x0Fu8;
@@ -243,3 +243,29 @@ pub const B_UEP2_TX_EN: u8 = 0x04u8;
 pub const B_UEP2_RX_EN: u8 = 0x08u8;
 pub const B_UEP3_TX_EN: u8 = 0x40u8;
 pub const B_UEP3_RX_EN: u8 = 0x80u8;
+
+// USB Host control / status bitfields
+pub const B_UH_R_TOG: u8 = 0x80u8;
+pub const B_UH_R_AUTO_TOG: u8 = 0x10u8;
+pub const B_UH_T_TOG: u8 = 0x40u8;
+pub const B_UH_T_AUTO_TOG: u8 = 0x10u8;
+
+pub const B_UHS_BUS_RESET: u8 = 0x02u8;
+pub const B_UHS_DM_LEVEL: u8 = 0x04u8;
+pub const B_UHS_H0_ATTACH: u8 = 0x08u8;
+pub const B_UHS_HM_LEVEL: u8 = 0x40u8;
+pub const B_UHS_H1_ATTACH: u8 = 0x80u8;
+
+pub const B_UH_PORT_EN: u8 = 0x01u8;
+pub const B_UH_BUS_RESET: u8 = 0x02u8;
+pub const B_UH_LOW_SPEED: u8 = 0x04u8;
+pub const B_UH_DIFF_IN: u8 = 0x08u8;
+pub const B_UH_DM_PD_DIS: u8 = 0x10u8;
+pub const B_UH_DP_PD_DIS: u8 = 0x20u8;
+pub const B_UH_RECV_DIS: u8 = 0x40u8;
+pub const B_UH_DISABLE: u8 = 0x80u8;
+
+pub const B_UH_SOF_EN: u8 = 0x40u8;
+pub const B_UMS_SUSPEND: u8 = 0x04u8;
+pub const B_UH_EP_RX_EN: u8 = 0x08u8;
+pub const B_UH_EP_TX_EN: u8 = 0x40u8;

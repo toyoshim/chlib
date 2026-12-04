@@ -1,0 +1,117 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use ch559::*;
+use hid_device::*;
+use serial::*;
+use usb::*;
+use usb_device::*;
+
+// Example descriptors mimicking an MD mini 6B controller.
+const HID_DEV_DESC: [u8; 18] = [
+    0x12u8, USB_DESC_DEVICE,
+    0x00u8, 0x02u8, // USB 2.00
+    0x00u8, 0x00u8, 0x00u8,
+    0x40u8,         // MaxPacketSize0 = 64
+    0xA3u8, 0x0Cu8, // idVendor = 0x0CA3
+    0x24u8, 0x00u8, // idProduct = 0x0024
+    0x06u8, 0x02u8, // bcdDevice = 0x0206
+    0x00u8, 0x02u8, 0x00u8, 0x01u8,
+];
+
+const HID_CFG_DESC: [u8; 41] = [
+    // Configuration descriptor (9)
+    0x09u8, USB_DESC_CONFIGURATION, 0x29u8, 0x00u8, 0x01u8, 0x01u8, 0x00u8, 0x80u8, 0x32u8,
+    // Interface descriptor (9)
+    0x09u8, USB_DESC_INTERFACE, 0x00u8, 0x00u8, 0x02u8, 0x03u8, 0x00u8, 0x00u8, 0x00u8,
+    // HID descriptor (9)
+    0x09u8, USB_DESC_HID, 0x11u8, 0x01u8, 0x00u8, 0x01u8, USB_DESC_HID_REPORT, 0x65u8, 0x00u8,
+    // Endpoint 2 OUT (7)
+    0x07u8, USB_DESC_ENDPOINT, 0x02u8, 0x03u8, 0x40u8, 0x00u8, 0x0Au8,
+    // Endpoint 1 IN (7)
+    0x07u8, USB_DESC_ENDPOINT, 0x81u8, 0x03u8, 0x40u8, 0x00u8, 0x0Au8,
+];
+
+const HID_QUAL_DESC: [u8; 10] = [
+    0x0Au8, USB_DESC_DEVICE_QUALIFIER,
+    0x00u8, 0x02u8, 0x00u8, 0x00u8, 0x00u8, 0x40u8, 0x01u8, 0x00u8,
+];
+
+const HID_RPT_DESC: [u8; 101] = [
+    0x05u8, 0x01u8, 0x09u8, 0x04u8, 0xA1u8, 0x01u8, 0xA1u8, 0x02u8,
+    0x75u8, 0x08u8, 0x95u8, 0x05u8, 0x15u8, 0x00u8, 0x26u8, 0xFFu8,
+    0x00u8, 0x35u8, 0x00u8, 0x46u8, 0xFFu8, 0x00u8, 0x09u8, 0x30u8,
+    0x09u8, 0x30u8, 0x09u8, 0x30u8, 0x09u8, 0x30u8, 0x09u8, 0x31u8,
+    0x81u8, 0x02u8, 0x75u8, 0x04u8, 0x95u8, 0x01u8, 0x25u8, 0x07u8,
+    0x46u8, 0x3Bu8, 0x01u8, 0x65u8, 0x14u8, 0x09u8, 0x00u8, 0x81u8,
+    0x42u8, 0x65u8, 0x00u8, 0x75u8, 0x01u8, 0x95u8, 0x0Au8, 0x25u8,
+    0x01u8, 0x45u8, 0x01u8, 0x05u8, 0x09u8, 0x19u8, 0x01u8, 0x29u8,
+    0x0Au8, 0x81u8, 0x02u8, 0x06u8, 0x00u8, 0xFFu8, 0x75u8, 0x01u8,
+    0x95u8, 0x0Au8, 0x25u8, 0x01u8, 0x45u8, 0x01u8, 0x09u8, 0x01u8,
+    0x81u8, 0x02u8, 0xC0u8, 0xA1u8, 0x02u8, 0x75u8, 0x08u8, 0x95u8,
+    0x04u8, 0x46u8, 0xFFu8, 0x00u8, 0x26u8, 0xFFu8, 0x00u8, 0x09u8,
+    0x02u8, 0x91u8, 0x02u8, 0xC0u8, 0xC0u8,
+];
+
+static mut TMP_DEV: [u8; 18] in XData = [0u8; 18];
+static mut TMP_CFG: [u8; 41] in XData = [0u8; 41];
+static mut TMP_QUAL: [u8; 10] in XData = [0u8; 10];
+static mut TMP_RPT: [u8; 101] in XData = [0u8; 101];
+static mut REPORT_BUF: [u8; 8] in XData = [0u8; 8];
+
+fn fill_report() {
+    REPORT_BUF[0] = 0u8;
+    REPORT_BUF[1] = 0u8;
+    REPORT_BUF[2] = 0u8;
+    REPORT_BUF[3] = 0u8; // x
+    REPORT_BUF[4] = 0u8; // y
+    REPORT_BUF[5] = 0u8; // buttons
+    REPORT_BUF[6] = 0u8; // buttons
+    REPORT_BUF[7] = 0u8;
+}
+
+pub fn main() {
+    ch559_initialize();
+    serial_println("HID Example");
+
+    let mut i: u8 = 0u8;
+    while i < 18u8 {
+        TMP_DEV[i as u16] = HID_DEV_DESC[i as u16];
+        i = i +% 1u8;
+    }
+    usb_device_set_device_desc(&TMP_DEV);
+
+    let mut j: u8 = 0u8;
+    while j < 41u8 {
+        TMP_CFG[j as u16] = HID_CFG_DESC[j as u16];
+        j = j +% 1u8;
+    }
+    usb_device_set_config_desc(&TMP_CFG);
+
+    let mut k: u8 = 0u8;
+    while k < 10u8 {
+        TMP_QUAL[k as u16] = HID_QUAL_DESC[k as u16];
+        k = k +% 1u8;
+    }
+    usb_device_set_qualifier_desc(&TMP_QUAL);
+
+    let mut m: u8 = 0u8;
+    while m < 101u8 {
+        TMP_RPT[m as u16] = HID_RPT_DESC[m as u16];
+        m = m +% 1u8;
+    }
+    usb_device_set_hid_report_desc(&TMP_RPT);
+    usb_device_set_string_desc(2u8, "6B controller");
+
+    fill_report();
+    hid_device_set_report(&REPORT_BUF, 8u8);
+    hid_device_init(UD_USE_EP1_IN | UD_USE_EP2_OUT);
+
+    loop {
+        if hid_device_is_ready_to_send(1u8) {
+            fill_report();
+            hid_device_send_report(1u8, &REPORT_BUF, 8u8);
+        }
+    }
+}

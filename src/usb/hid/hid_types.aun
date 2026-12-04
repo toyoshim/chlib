@@ -1,0 +1,114 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+pub const HID_TYPE_UNKNOWN: u8 = 0u8;
+pub const HID_TYPE_KEYBOARD: u8 = 1u8;
+pub const HID_TYPE_MOUSE: u8 = 2u8;
+pub const HID_TYPE_ZAPPER: u8 = 3u8;
+pub const HID_TYPE_PS3: u8 = 4u8;
+pub const HID_TYPE_PS4: u8 = 5u8;
+pub const HID_TYPE_XBOX_360: u8 = 6u8;
+pub const HID_TYPE_XBOX_ONE: u8 = 7u8;
+pub const HID_TYPE_SWITCH: u8 = 8u8;
+pub const HID_TYPE_GENERIC: u8 = 9u8;
+
+pub const HID_STATE_DISCONNECTED: u8 = 0u8;
+pub const HID_STATE_CONNECTED: u8 = 1u8;
+pub const HID_STATE_NOT_READY: u8 = 2u8;
+pub const HID_STATE_SET_IDLE: u8 = 3u8;
+pub const HID_STATE_GET_REPORT: u8 = 4u8;
+pub const HID_STATE_READY: u8 = 5u8;
+
+pub const HID_BUTTON_1: u8 = 0u8;
+pub const HID_BUTTON_2: u8 = 1u8;
+pub const HID_BUTTON_3: u8 = 2u8;
+pub const HID_BUTTON_4: u8 = 3u8;
+pub const HID_BUTTON_L1: u8 = 4u8;
+pub const HID_BUTTON_R1: u8 = 5u8;
+pub const HID_BUTTON_L2: u8 = 6u8;
+pub const HID_BUTTON_R2: u8 = 7u8;
+pub const HID_BUTTON_SELECT: u8 = 8u8;
+pub const HID_BUTTON_START: u8 = 9u8;
+pub const HID_BUTTON_L3: u8 = 10u8;
+pub const HID_BUTTON_R3: u8 = 11u8;
+pub const HID_BUTTON_META: u8 = 12u8;
+
+pub struct HidInfo {
+    report_desc_size: u16,
+    report_size: u16,
+    axis: [u16; 6],
+    hat: u16,
+    dpad: [u16; 4],
+    button: [u16; 13],
+    axis_size: [u8; 6],
+    axis_shift: [u8; 6],
+    axis_sign: [bool; 6],
+    axis_polarity: [bool; 6],
+    report_id: u8,
+    dev_type: u8,
+    hid_state: u8,
+}
+
+pub struct UsbInfo {
+    dev_class: u8,
+    subclass: u8,
+    protocol: u8,
+    vid: u16,
+    pid: u16,
+    bcd_device: u16,
+    ep_max_packet_size: u16,
+    ep_out: u8,
+    ep_in: u8,
+    drv_state: u8,
+    cmd_count: u8,
+    intf_no: u8,
+    tick: u16,
+    wait: u16,
+    get_report_value: u16,
+    get_report_length: u8,
+}
+
+pub fn hid_info_clear_fields(info: &mut HidInfo) {
+    info.report_size = 0u16;
+    let mut i: u16 = 0u16;
+    while i < 6u16 {
+        info.axis[i] = 0xFFFFu16;
+        info.axis_size[i] = 0u8;
+        info.axis_shift[i] = 0u8;
+        info.axis_sign[i] = false;
+        info.axis_polarity[i] = false;
+        i = i +% 1u16;
+    }
+    info.hat = 0xFFFFu16;
+    let mut d: u16 = 0u16;
+    while d < 4u16 {
+        info.dpad[d] = 0xFFFFu16;
+        d = d +% 1u16;
+    }
+    let mut b: u16 = 0u16;
+    while b < 13u16 {
+        info.button[b] = 0xFFFFu16;
+        b = b +% 1u16;
+    }
+    info.report_id = 0u8;
+}
+
+pub fn usb_info_clear(info: &mut UsbInfo) {
+    info.dev_class = 0u8;
+    info.subclass = 0u8;
+    info.protocol = 0u8;
+    info.vid = 0u16;
+    info.pid = 0u16;
+    info.bcd_device = 0u16;
+    info.ep_max_packet_size = 0u16;
+    info.ep_out = 0u8;
+    info.ep_in = 0u8;
+    info.drv_state = 0u8;
+    info.cmd_count = 0u8;
+    info.intf_no = 0u8;
+    info.tick = 0u16;
+    info.wait = 0u16;
+    info.get_report_value = 0u16;
+    info.get_report_length = 0u8;
+}

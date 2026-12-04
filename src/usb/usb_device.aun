@@ -59,6 +59,8 @@ static mut DESC_STR2: [u8; 68] in XData = [0u8; 68];
 static mut DESC_STR2_LEN: u8 in Data = 0u8;
 static mut DESC_STR3: [u8; 68] in XData = [0u8; 68];
 static mut DESC_STR3_LEN: u8 in Data = 0u8;
+static mut DESC_HID_RPT: [u8; 128] in XData = [0u8; 128];
+static mut DESC_HID_RPT_LEN: u8 in Data = 0u8;
 
 // Descriptor source tags for multi-packet EP0 IN transfers
 const SRC_NONE: u8 = 0u8;
@@ -70,6 +72,7 @@ const SRC_STR1: u8 = 5u8;
 const SRC_STR2: u8 = 6u8;
 const SRC_STR3: u8 = 7u8;
 const SRC_ZERO: u8 = 8u8;
+const SRC_HID_RPT: u8 = 9u8;
 
 // USB ISR-owned state
 #[owned_by(Usb)]
@@ -102,6 +105,12 @@ static mut SEND_REM: u8 in Data = 0u8;
 static mut CDC_LINE_CODING: [u8; 7] in XData = [0x00u8, 0xC2u8, 0x01u8, 0x00u8, 0u8, 0u8, 8u8];
 #[owned_by(Usb)]
 static mut CDC_LAST_CLASS_REQ: u8 in Data = 0u8;
+
+// HID GET_REPORT snapshot buffer
+#[owned_by(Usb)]
+static mut HID_REPORT_BUF: [u8; 64] in XData = [0u8; 64];
+#[owned_by(Usb)]
+static mut HID_REPORT_LEN: u8 in Data = 0u8;
 
 // Lock-free bulk OUT receive queue (EP2 OUT -> main thread)
 static mut USB_EP2_RX_Q: Queue<u8, 64>;
@@ -164,6 +173,28 @@ pub fn usb_device_set_string_desc(index: u8, ascii: &const [u8]) {
     }
 }
 
+pub fn usb_device_set_hid_report_desc(desc: &[u8]) {
+    let n: u8 = if desc.len() > 128 { 128u8 } else { desc.len() as u8 };
+    let mut i: u8 = 0u8;
+    while i < n {
+        DESC_HID_RPT[i as u16] = desc[i as u16];
+        i = i +% 1u8;
+    }
+    DESC_HID_RPT_LEN = n;
+}
+
+pub fn usb_device_set_hid_report(data: &[u8], len_in: u8) {
+    let n: u8 = if len_in > 64u8 { 64u8 } else { len_in };
+    critical {
+        let mut i: u8 = 0u8;
+        while i < n {
+            HID_REPORT_BUF[i as u16] = data[i as u16];
+            i = i +% 1u8;
+        }
+        HID_REPORT_LEN = n;
+    }
+}
+
 fn read_desc_byte(src: u8, idx: u8) -> u8 {
     let i: u16 = idx as u16;
     match src {
@@ -174,6 +205,7 @@ fn read_desc_byte(src: u8, idx: u8) -> u8 {
         SRC_STR1 => DESC_STR1[i],
         SRC_STR2 => DESC_STR2[i],
         SRC_STR3 => DESC_STR3[i],
+        SRC_HID_RPT => DESC_HID_RPT[i],
         _ => 0u8,
     }
 }
@@ -236,17 +268,7 @@ fn usb_int() {
                             send_src = SRC_ZERO;
                             send_len = 2u8;
                         }
-                        USB_CLEAR_FEATURE => {
-                            handled = true;
-                            in_place = true;
-                            send_len = 0u8;
-                        }
-                        USB_SET_FEATURE => {
-                            handled = true;
-                            in_place = true;
-                            send_len = 0u8;
-                        }
-                        USB_SET_ADDRESS => {
+                        USB_CLEAR_FEATURE | USB_SET_FEATURE | USB_SET_ADDRESS => {
                             handled = true;
                             in_place = true;
                             send_len = 0u8;
@@ -265,6 +287,9 @@ fn usb_int() {
                             } else if desc_type == USB_DESC_DEVICE_QUALIFIER {
                                 src = SRC_QUAL;
                                 size = DESC_QUAL_LEN;
+                            } else if desc_type == USB_DESC_HID_REPORT {
+                                src = SRC_HID_RPT;
+                                size = DESC_HID_RPT_LEN;
                             } else if desc_type == USB_DESC_STRING {
                                 if desc_no == 0u8 {
                                     src = SRC_STR0;
@@ -320,6 +345,23 @@ fn usb_int() {
                     } else if LAST_REQ_TYPE == (USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE)
                         && (LAST_REQ == USB_CDC_SET_LINE_CODING || LAST_REQ == USB_CDC_SET_CONTROL_LINE_STATE)
                     {
+                        handled = true;
+                        in_place = true;
+                        send_len = 0u8;
+                    }
+                } else if UD_PROFILE == (UsbDeviceProfile::Hid as u8)
+                    && (LAST_REQ_TYPE & USB_REQ_TYPE_MASK) == USB_REQ_TYPE_CLASS
+                {
+                    if LAST_REQ == USB_HID_GET_REPORT {
+                        let mut i: u8 = 0u8;
+                        while i < HID_REPORT_LEN {
+                            EP0_BUF[i as u16] = HID_REPORT_BUF[i as u16];
+                            i = i +% 1u8;
+                        }
+                        handled = true;
+                        in_place = true;
+                        send_len = HID_REPORT_LEN;
+                    } else if LAST_REQ == USB_HID_SET_IDLE || LAST_REQ == USB_HID_SET_PROTOCOL {
                         handled = true;
                         in_place = true;
                         send_len = 0u8;

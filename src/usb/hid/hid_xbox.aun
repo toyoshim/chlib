@@ -1,0 +1,192 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use hid_types::*;
+use usb_host::*;
+
+const XBOX_CONNECTED: u8 = 0u8;
+const XBOX_INITIALIZED: u8 = 1u8;
+const XBOX_STARTED: u8 = 2u8;
+
+static mut XBOX_CMD_BUF: [u8; 6] in XData = [0u8; 6];
+
+fn check_xbox_class(info: &mut HidInfo, cls: u8, sub: u8, proto: u8) -> bool {
+    if cls == 0xFFu8 && sub == 0x5Du8 && proto == 0x01u8 {
+        info.dev_type = HID_TYPE_XBOX_360;
+        info.report_desc_size = 1u16;
+        return true;
+    }
+    if cls == 0xFFu8 && sub == 0x47u8 && proto == 0xD0u8 {
+        info.dev_type = HID_TYPE_XBOX_ONE;
+        info.report_desc_size = 1u16;
+        return true;
+    }
+    false
+}
+
+pub fn hid_xbox_check_device_desc(
+    info: &mut HidInfo,
+    vid: u16,
+    pid: u16,
+    cls: u8,
+    sub: u8,
+    proto: u8,
+) -> bool {
+    if vid == 0x045Eu16 {
+        if pid == 0x028Eu16 {
+            info.dev_type = HID_TYPE_XBOX_360;
+            info.report_desc_size = 1u16;
+            return true;
+        }
+        if pid == 0x02D1u16 || pid == 0x02DDu16 || pid == 0x02E3u16 || pid == 0x02EAu16
+            || pid == 0x0B00u16 || pid == 0x0B0Au16 || pid == 0x0B12u16
+        {
+            info.dev_type = HID_TYPE_XBOX_ONE;
+            info.report_desc_size = 1u16;
+            return true;
+        }
+    }
+    check_xbox_class(info, cls, sub, proto)
+}
+
+pub fn hid_xbox_check_interface_desc(info: &mut HidInfo, cls: u8, sub: u8, proto: u8) -> bool {
+    check_xbox_class(info, cls, sub, proto)
+}
+
+pub fn hid_xbox_initialize(info: &mut HidInfo, uinfo: &mut UsbInfo) -> bool {
+    if info.dev_type != HID_TYPE_XBOX_360 && info.dev_type != HID_TYPE_XBOX_ONE {
+        return false;
+    }
+    hid_info_clear_fields(info);
+    info.hid_state = HID_STATE_READY;
+    uinfo.drv_state = XBOX_CONNECTED;
+    uinfo.cmd_count = 0u8;
+
+    if info.dev_type == HID_TYPE_XBOX_360 {
+        info.report_size = 160u16;
+        info.axis[0] = 48u16;
+        info.axis_size[0] = 16u8;
+        info.axis_sign[0] = true;
+        info.axis[1] = 64u16;
+        info.axis_size[1] = 16u8;
+        info.axis_sign[1] = true;
+        info.axis_polarity[1] = true;
+        info.axis[2] = 80u16;
+        info.axis_size[2] = 16u8;
+        info.axis_sign[2] = true;
+        info.axis[3] = 96u16;
+        info.axis_size[3] = 16u8;
+        info.axis_sign[3] = true;
+        info.axis_polarity[3] = true;
+        info.axis[4] = 32u16;
+        info.axis_size[4] = 8u8;
+        info.axis[5] = 40u16;
+        info.axis_size[5] = 8u8;
+        info.dpad[0] = 16u16;
+        info.dpad[1] = 17u16;
+        info.dpad[2] = 18u16;
+        info.dpad[3] = 19u16;
+        info.button[0] = 30u16;
+        info.button[1] = 28u16;
+        info.button[2] = 29u16;
+        info.button[3] = 31u16;
+        info.button[4] = 24u16;
+        info.button[5] = 25u16;
+        info.button[6] = 39u16;
+        info.button[7] = 47u16;
+        info.button[8] = 21u16;
+        info.button[9] = 20u16;
+        info.button[10] = 22u16;
+        info.button[11] = 23u16;
+    } else {
+        info.report_size = 144u16;
+        info.axis[0] = 80u16;
+        info.axis_size[0] = 16u8;
+        info.axis_sign[0] = true;
+        info.axis[1] = 96u16;
+        info.axis_size[1] = 16u8;
+        info.axis_sign[1] = true;
+        info.axis_polarity[1] = true;
+        info.axis[2] = 112u16;
+        info.axis_size[2] = 16u8;
+        info.axis_sign[2] = true;
+        info.axis[3] = 128u16;
+        info.axis_size[3] = 16u8;
+        info.axis_sign[3] = true;
+        info.axis_polarity[3] = true;
+        info.axis[4] = 48u16;
+        info.axis_size[4] = 16u8;
+        info.axis_shift[4] = 5u8;
+        info.axis[5] = 64u16;
+        info.axis_size[5] = 16u8;
+        info.axis_shift[5] = 5u8;
+        info.dpad[0] = 40u16;
+        info.dpad[1] = 41u16;
+        info.dpad[2] = 42u16;
+        info.dpad[3] = 43u16;
+        info.button[0] = 38u16;
+        info.button[1] = 36u16;
+        info.button[2] = 37u16;
+        info.button[3] = 39u16;
+        info.button[4] = 44u16;
+        info.button[5] = 45u16;
+        info.button[6] = 57u16;
+        info.button[7] = 73u16;
+        info.button[8] = 35u16;
+        info.button[9] = 34u16;
+        info.button[10] = 46u16;
+        info.button[11] = 47u16;
+    }
+    true
+}
+
+pub fn hid_xbox_report(info: &HidInfo, first_byte: u8, size: u16) -> bool {
+    if size == 0u16 {
+        return false;
+    }
+    if info.dev_type == HID_TYPE_XBOX_360 && size != 20u16 && first_byte != 0x00u8 {
+        return true;
+    }
+    if info.dev_type == HID_TYPE_XBOX_ONE && size != 18u16 && first_byte != 0x20u8 {
+        return true;
+    }
+    false
+}
+
+pub fn hid_xbox_360_poll(hub: u8, uinfo: &mut UsbInfo) {
+    if uinfo.drv_state == XBOX_CONNECTED {
+        XBOX_CMD_BUF[0] = 0x01u8;
+        XBOX_CMD_BUF[1] = 0x03u8;
+        XBOX_CMD_BUF[2] = 0x02u8 +% hub;
+        let _ok: bool = usb_host_out(hub, uinfo.ep_out, &XBOX_CMD_BUF, 3u8);
+        uinfo.drv_state = XBOX_INITIALIZED;
+    } else if uinfo.drv_state == XBOX_INITIALIZED {
+        let _ok: bool = usb_host_in(hub, uinfo.ep_in, 20u8);
+    }
+}
+
+pub fn hid_xbox_one_poll(hub: u8, uinfo: &mut UsbInfo) {
+    if uinfo.drv_state == XBOX_CONNECTED {
+        XBOX_CMD_BUF[0] = 0x05u8;
+        XBOX_CMD_BUF[1] = 0x20u8;
+        XBOX_CMD_BUF[2] = uinfo.cmd_count;
+        uinfo.cmd_count = uinfo.cmd_count +% 1u8;
+        XBOX_CMD_BUF[3] = 0x01u8;
+        XBOX_CMD_BUF[4] = 0x00u8;
+        let _ok: bool = usb_host_out(hub, uinfo.ep_out, &XBOX_CMD_BUF, 5u8);
+        uinfo.drv_state = XBOX_INITIALIZED;
+    } else if uinfo.drv_state == XBOX_INITIALIZED {
+        XBOX_CMD_BUF[0] = 0x06u8;
+        XBOX_CMD_BUF[1] = 0x20u8;
+        XBOX_CMD_BUF[2] = uinfo.cmd_count;
+        uinfo.cmd_count = uinfo.cmd_count +% 1u8;
+        XBOX_CMD_BUF[3] = 0x02u8;
+        XBOX_CMD_BUF[4] = 0x01u8;
+        XBOX_CMD_BUF[5] = 0x00u8;
+        let _ok: bool = usb_host_out(hub, uinfo.ep_out, &XBOX_CMD_BUF, 6u8);
+        uinfo.drv_state = XBOX_STARTED;
+    } else if uinfo.drv_state == XBOX_STARTED {
+        let _ok: bool = usb_host_in(hub, uinfo.ep_in, (uinfo.ep_max_packet_size & 0xFFu16) as u8);
+    }
+}

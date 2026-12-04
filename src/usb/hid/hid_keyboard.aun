@@ -1,0 +1,36 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use hid_types::*;
+use usb::*;
+
+fn is_boot_keyboard(cls: u8, sub: u8, proto: u8) -> bool {
+    cls == USB_CLASS_HID && sub == USB_HID_SUBCLASS_BOOT && proto == USB_HID_PROTOCOL_KEYBOARD
+}
+
+pub fn hid_keyboard_check_device_desc(info: &mut HidInfo, cls: u8, sub: u8, proto: u8) -> bool {
+    if is_boot_keyboard(cls, sub, proto) {
+        info.dev_type = HID_TYPE_KEYBOARD;
+        return true;
+    }
+    false
+}
+
+pub fn hid_keyboard_check_interface_desc(info: &mut HidInfo, cls: u8, sub: u8, proto: u8) -> bool {
+    if is_boot_keyboard(cls, sub, proto) {
+        info.dev_type = HID_TYPE_KEYBOARD;
+        return true;
+    }
+    false
+}
+
+pub fn hid_keyboard_initialize(info: &mut HidInfo) -> bool {
+    if info.dev_type != HID_TYPE_KEYBOARD {
+        return false;
+    }
+    info.hid_state = HID_STATE_READY;
+    info.report_size = 8u16;
+    info.report_id = 0u8;
+    true
+}

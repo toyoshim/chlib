@@ -1,0 +1,38 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use hid_types::*;
+use usb::*;
+
+fn is_boot_mouse(cls: u8, sub: u8, proto: u8) -> bool {
+    cls == USB_CLASS_HID && sub == USB_HID_SUBCLASS_BOOT && proto == USB_HID_PROTOCOL_MOUSE
+}
+
+pub fn hid_mouse_check_device_desc(info: &mut HidInfo, cls: u8, sub: u8, proto: u8) -> bool {
+    if is_boot_mouse(cls, sub, proto) {
+        info.dev_type = HID_TYPE_MOUSE;
+        return true;
+    }
+    false
+}
+
+pub fn hid_mouse_check_interface_desc(
+    info: &mut HidInfo,
+    uinfo: &UsbInfo,
+    intf_no: u8,
+    cls: u8,
+    sub: u8,
+    proto: u8,
+) -> bool {
+    if is_boot_mouse(cls, sub, proto) {
+        info.dev_type = HID_TYPE_MOUSE;
+        return true;
+    }
+    // AimTrak light gun 3rd interface
+    if uinfo.vid == 0xD209u16 && uinfo.pid == 0x1601u16 && intf_no == 2u8 {
+        info.dev_type = HID_TYPE_MOUSE;
+        return true;
+    }
+    false
+}

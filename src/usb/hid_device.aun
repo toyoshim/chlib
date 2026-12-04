@@ -1,0 +1,22 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use usb_device::*;
+
+pub fn hid_device_init(usb_flags: u8) {
+    usb_device_init(usb_flags, UsbDeviceProfile::Hid);
+}
+
+pub fn hid_device_set_report(data: &[u8], len: u8) {
+    usb_device_set_hid_report(data, len);
+}
+
+pub fn hid_device_is_ready_to_send(ep: u8) -> bool {
+    usb_device_is_ready_to_send(ep)
+}
+
+pub fn hid_device_send_report(ep: u8, data: &[u8], len: u8) {
+    usb_device_set_hid_report(data, len);
+    usb_device_send(ep, data, len);
+}

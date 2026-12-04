@@ -1,0 +1,548 @@
+// Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+use hid_dualshock3::*;
+use hid_guncon3::*;
+use hid_keyboard::*;
+use hid_mouse::*;
+use hid_switch::*;
+use hid_types::*;
+use hid_xbox::*;
+use timer3::*;
+use usb::*;
+use usb_host::*;
+
+pub const HID_EV_NONE: u8 = 0u8;
+pub const HID_EV_DISCONNECTED: u8 = 1u8;
+pub const HID_EV_DETECTED: u8 = 2u8;
+pub const HID_EV_REPORT: u8 = 3u8;
+
+pub struct HidEvent {
+    kind: u8,
+    hub: u8,
+    size: u16,
+}
+
+pub static mut HID_INFO_0: HidInfo in XData = HidInfo {
+    report_desc_size: 0u16,
+    report_size: 0u16,
+    axis: [0xFFFFu16; 6],
+    hat: 0xFFFFu16,
+    dpad: [0xFFFFu16; 4],
+    button: [0xFFFFu16; 13],
+    axis_size: [0u8; 6],
+    axis_shift: [0u8; 6],
+    axis_sign: [false; 6],
+    axis_polarity: [false; 6],
+    report_id: 0u8,
+    dev_type: HID_TYPE_UNKNOWN,
+    hid_state: HID_STATE_DISCONNECTED,
+};
+
+pub static mut HID_INFO_1: HidInfo in XData = HidInfo {
+    report_desc_size: 0u16,
+    report_size: 0u16,
+    axis: [0xFFFFu16; 6],
+    hat: 0xFFFFu16,
+    dpad: [0xFFFFu16; 4],
+    button: [0xFFFFu16; 13],
+    axis_size: [0u8; 6],
+    axis_shift: [0u8; 6],
+    axis_sign: [false; 6],
+    axis_polarity: [false; 6],
+    report_id: 0u8,
+    dev_type: HID_TYPE_UNKNOWN,
+    hid_state: HID_STATE_DISCONNECTED,
+};
+
+static mut USB_INFO_0: UsbInfo in XData = UsbInfo {
+    dev_class: 0u8,
+    subclass: 0u8,
+    protocol: 0u8,
+    vid: 0u16,
+    pid: 0u16,
+    bcd_device: 0u16,
+    ep_max_packet_size: 0u16,
+    ep_out: 0u8,
+    ep_in: 0u8,
+    drv_state: 0u8,
+    cmd_count: 0u8,
+    intf_no: 0u8,
+    tick: 0u16,
+    wait: 0u16,
+    get_report_value: 0u16,
+    get_report_length: 0u8,
+};
+
+static mut USB_INFO_1: UsbInfo in XData = UsbInfo {
+    dev_class: 0u8,
+    subclass: 0u8,
+    protocol: 0u8,
+    vid: 0u16,
+    pid: 0u16,
+    bcd_device: 0u16,
+    ep_max_packet_size: 0u16,
+    ep_out: 0u8,
+    ep_in: 0u8,
+    drv_state: 0u8,
+    cmd_count: 0u8,
+    intf_no: 0u8,
+    tick: 0u16,
+    wait: 0u16,
+    get_report_value: 0u16,
+    get_report_length: 0u8,
+};
+
+static mut HID_NEXT_HUB: u8 in Data = 0u8;
+static mut HID_USAGES: [u32; 12] in XData = [0u32; 12];
+static mut HID_EMPTY: [u8; 1] in XData = [0u8; 1];
+
+fn clear_usages() {
+    let mut i: u16 = 0u16;
+    while i < 12u16 {
+        HID_USAGES[i] = 0u32;
+        i = i +% 1u16;
+    }
+}
+
+pub fn hid_parse_report_desc(info: &mut HidInfo, data: &[u8], size: u16) {
+    hid_info_clear_fields(info);
+    clear_usages();
+
+    let mut report_size: u8 = 0u8;
+    let mut report_count: u8 = 0u8;
+    let mut usage_page: u16 = 0u16;
+    let mut usage_index: u8 = 0u8;
+    let mut button_index: u8 = 0u8;
+    let mut analog_index: u8 = 0u8;
+
+    let mut i: u16 = 0u16;
+    while i < size {
+        let item: u8 = data[i];
+        // Long items are skipped
+        if item == 0xFEu8 {
+            if (i +% 1u16) < size {
+                i = i +% (data[i +% 1u16] as u16) +% 3u16;
+                continue;
+            }
+            break;
+        }
+        let b_size: u8 = item & 3u8;
+        if b_size == 0u8 {
+            if item == 0xC0u8 {
+                clear_usages();
+                usage_index = 0u8;
+            }
+            i = i +% 1u16;
+        } else if b_size == 1u8 {
+            if (i +% 1u16) >= size {
+                break;
+            }
+            let arg1: u8 = data[i +% 1u16];
+            if item == 0x05u8 {
+                usage_page = arg1 as u16;
+            } else if item == 0x09u8 {
+                if usage_index < 12u8 {
+                    HID_USAGES[usage_index as u16] = ((usage_page as u32) << 16u32) | (arg1 as u32);
+                    usage_index = usage_index +% 1u8;
+                }
+            } else if item == 0x75u8 {
+                report_size = arg1;
+            } else if item == 0x81u8 {
+                if (arg1 & 1u8) != 0u8 {
+                    // Constant padding
+                } else if HID_USAGES[0] == 0x0001_0039u32 && report_size == 4u8 {
+                    info.hat = info.report_size;
+                } else if HID_USAGES[0] == 0xFF00_0020u32 && report_size == 6u8 {
+                    info.dev_type = HID_TYPE_PS4;
+                } else if report_size == 1u8 {
+                    let mut b: u8 = 0u8;
+                    while b < report_count && button_index < 13u8 {
+                        info.button[button_index as u16] = info.report_size +% (b as u16);
+                        button_index = button_index +% 1u8;
+                        b = b +% 1u8;
+                    }
+                } else {
+                    let mut a: u8 = 0u8;
+                    while a < report_count && analog_index < 6u8 {
+                        let u: u32 = if a < 12u8 { HID_USAGES[a as u16] } else { 0u32 };
+                        if u == 0x0001_0030u32 {
+                            analog_index = 0u8;
+                        } else if u == 0x0001_0031u32 {
+                            analog_index = 1u8;
+                        } else if u == 0x0001_0032u32 {
+                            analog_index = 2u8;
+                        } else if u == 0x0001_0035u32 {
+                            analog_index = 3u8;
+                        }
+                        let ai: u16 = analog_index as u16;
+                        info.axis_size[ai] = report_size;
+                        info.axis_shift[ai] = 0u8;
+                        info.axis_sign[ai] = false;
+                        info.axis_polarity[ai] = false;
+                        info.axis[ai] = info.report_size +% ((report_size as u16) * (a as u16));
+                        analog_index = analog_index +% 1u8;
+                        while analog_index < 6u8 && info.axis[analog_index as u16] != 0xFFFFu16 {
+                            analog_index = analog_index +% 1u8;
+                        }
+                        a = a +% 1u8;
+                    }
+                }
+                usage_index = 0u8;
+                info.report_size = info.report_size +% ((report_size as u16) * (report_count as u16));
+            } else if item == 0x85u8 {
+                if info.report_size != 0u16
+                    && (info.hat != 0xFFFFu16 || info.dpad[3] != 0xFFFFu16 || info.axis[1] != 0xFFFFu16)
+                    && info.button[1] != 0xFFFFu16
+                {
+                    break;
+                }
+                hid_info_clear_fields(info);
+                clear_usages();
+                usage_index = 0u8;
+                button_index = 0u8;
+                analog_index = 0u8;
+                info.report_id = arg1;
+            } else if item == 0x95u8 {
+                report_count = arg1;
+            } else if item == 0xA1u8 {
+                clear_usages();
+                usage_index = 0u8;
+            }
+            i = i +% 2u16;
+        } else if b_size == 2u8 {
+            if (i +% 2u16) >= size {
+                break;
+            }
+            let arg2: u16 = (data[i +% 1u16] as u16) | ((data[i +% 2u16] as u16) << 8u16);
+            if item == 0x06u8 {
+                usage_page = arg2;
+            } else if item == 0x0Au8 {
+                if usage_index < 12u8 {
+                    HID_USAGES[usage_index as u16] = ((usage_page as u32) << 16u32) | (arg2 as u32);
+                    usage_index = usage_index +% 1u8;
+                }
+            }
+            i = i +% 3u16;
+        } else {
+            i = i +% 5u16;
+        }
+    }
+
+    if info.dev_type == HID_TYPE_UNKNOWN {
+        let has_dpad: bool = info.dpad[0] != 0xFFFFu16 && info.dpad[1] != 0xFFFFu16
+            && info.dpad[2] != 0xFFFFu16 && info.dpad[3] != 0xFFFFu16;
+        let has_stick: bool = info.axis[0] != 0xFFFFu16 && info.axis[1] != 0xFFFFu16;
+        if info.report_size != 0u16 && (has_stick || info.hat != 0xFFFFu16 || has_dpad) {
+            info.dev_type = HID_TYPE_GENERIC;
+        }
+    }
+}
+
+fn handle_device_desc_inner(info: &mut HidInfo, uinfo: &mut UsbInfo) {
+    info.report_desc_size = 0u16;
+    info.hid_state = HID_STATE_CONNECTED;
+    info.dev_type = HID_TYPE_UNKNOWN;
+
+    usb_info_clear(uinfo);
+    uinfo.tick = timer3_tick_raw();
+    uinfo.dev_class = UH_BUF[4];
+    uinfo.subclass = UH_BUF[5];
+    uinfo.protocol = UH_BUF[6];
+    uinfo.vid = (UH_BUF[8] as u16) | ((UH_BUF[9] as u16) << 8u16);
+    uinfo.pid = (UH_BUF[10] as u16) | ((UH_BUF[11] as u16) << 8u16);
+    uinfo.bcd_device = (UH_BUF[12] as u16) | ((UH_BUF[13] as u16) << 8u16);
+
+    if uinfo.vid == 0x17A7u16 && uinfo.pid == 0x0005u16 {
+        uinfo.wait = 750u16;
+    }
+
+    if hid_keyboard_check_device_desc(info, uinfo.dev_class, uinfo.subclass, uinfo.protocol) {
+        return;
+    }
+    if hid_mouse_check_device_desc(info, uinfo.dev_class, uinfo.subclass, uinfo.protocol) {
+        return;
+    }
+    if hid_xbox_check_device_desc(info, uinfo.vid, uinfo.pid, uinfo.dev_class, uinfo.subclass, uinfo.protocol) {
+        return;
+    }
+    if hid_switch_check_device_desc(info, uinfo, uinfo.vid, uinfo.pid) {
+        return;
+    }
+    if hid_guncon3_check_device_desc(info, uinfo, uinfo.vid, uinfo.pid) {
+        return;
+    }
+    let _ds3: bool = hid_dualshock3_check_device_desc(info, uinfo, uinfo.vid, uinfo.pid);
+}
+
+fn handle_config_desc_inner(hub: u8, info: &mut HidInfo, uinfo: &mut UsbInfo, total_len: u16) -> bool {
+    let mut cls: u8 = uinfo.dev_class;
+    let mut target_intf: u8 = 0xFFu8;
+
+    let mut off: u16 = UH_BUF[0] as u16;
+    while off < total_len {
+        let blen: u8 = UH_BUF[off];
+        if blen == 0u8 {
+            break;
+        }
+        let btype: u8 = UH_BUF[off +% 1u16];
+        if target_intf != 0xFFu8 && btype == USB_DESC_INTERFACE {
+            break;
+        }
+        if btype == USB_DESC_INTERFACE {
+            let intf_no: u8 = UH_BUF[off +% 2u16];
+            let icls: u8 = UH_BUF[off +% 5u16];
+            let isub: u8 = UH_BUF[off +% 6u16];
+            let iproto: u8 = UH_BUF[off +% 7u16];
+            if (uinfo.dev_class == USB_CLASS_MISC
+                && uinfo.subclass == USB_MISC_SUBCLASS_IAD
+                && uinfo.protocol == USB_MISC_PROTOCOL_IAD)
+                || uinfo.dev_class == 0u8
+            {
+                cls = icls;
+            }
+            if hid_keyboard_check_interface_desc(info, icls, isub, iproto)
+                || hid_mouse_check_interface_desc(info, uinfo, intf_no, icls, isub, iproto)
+                || hid_xbox_check_interface_desc(info, icls, isub, iproto)
+                || hid_guncon3_check_interface_desc(info, uinfo)
+                || (icls == USB_CLASS_HID && isub != USB_HID_SUBCLASS_BOOT)
+            {
+                target_intf = intf_no;
+            }
+        } else if btype == USB_DESC_HID {
+            info.report_desc_size = (UH_BUF[off +% 7u16] as u16) | ((UH_BUF[off +% 8u16] as u16) << 8u16);
+        } else if btype == USB_DESC_ENDPOINT {
+            if info.dev_type != HID_TYPE_UNKNOWN || cls == USB_CLASS_HID {
+                let ep_addr: u8 = UH_BUF[off +% 2u16];
+                let bm_attr: u8 = UH_BUF[off +% 3u16];
+                let max_p: u16 = (UH_BUF[off +% 4u16] as u16) | ((UH_BUF[off +% 5u16] as u16) << 8u16);
+                if ep_addr >= 128u8 && (bm_attr & 3u8) == 3u8 {
+                    uinfo.ep_in = ep_addr & 0x0Fu8;
+                    uinfo.ep_max_packet_size = max_p;
+                } else if ep_addr < 128u8 && (bm_attr & 3u8) == 3u8 {
+                    uinfo.ep_out = ep_addr & 0x0Fu8;
+                }
+            }
+        }
+        off = off +% (blen as u16);
+    }
+
+    if info.report_desc_size != 0u16 && uinfo.ep_in != 0u8 {
+        info.hid_state = HID_STATE_NOT_READY;
+    }
+    uinfo.intf_no = target_intf;
+    usb_host_set_hid_interface(hub, target_intf);
+
+    hid_keyboard_initialize(info)
+        || hid_guncon3_initialize(info, uinfo)
+        || hid_xbox_initialize(info, uinfo)
+}
+
+fn handle_hid_report_desc_inner(info: &mut HidInfo, uinfo: &mut UsbInfo) -> bool {
+    if info.hid_state != HID_STATE_NOT_READY {
+        return false;
+    }
+    let sz: u16 = info.report_desc_size;
+    hid_parse_report_desc(info, &UH_BUF, sz);
+    info.hid_state = HID_STATE_READY;
+
+    if info.dev_type == HID_TYPE_SWITCH {
+        let _ok: bool = hid_switch_initialize(info);
+    }
+    if info.dev_type == HID_TYPE_PS3 {
+        hid_dualshock3_initialize(info);
+    }
+
+    // Device specific fix-ups
+    if uinfo.vid == 0x046Du16 && uinfo.pid == 0xC260u16 {
+        info.axis[0] = 336u16;
+        info.axis_size[0] = 16u8;
+        info.axis[1] = 352u16;
+        info.axis_size[1] = 16u8;
+        info.axis_polarity[1] = true;
+        info.axis[2] = 368u16;
+        info.axis_size[2] = 16u8;
+        info.axis_polarity[2] = true;
+        info.axis[3] = 384u16;
+        info.axis_size[3] = 16u8;
+        info.axis_polarity[3] = true;
+    } else if uinfo.vid == 0x046Du16 && uinfo.pid == 0xC294u16 && uinfo.bcd_device == 0x1350u16 {
+        info.axis[1] = 136u16;
+        info.axis[2] = 144u16;
+        info.dev_type = HID_TYPE_PS4;
+    } else if uinfo.vid == 0x0F0Du16
+        && (uinfo.pid == 0x00A7u16 || uinfo.pid == 0x00A8u16
+            || uinfo.pid == 0x00ACu16 || uinfo.pid == 0x00ADu16)
+    {
+        info.hid_state = HID_STATE_SET_IDLE;
+        uinfo.get_report_value = 0x0303u16;
+        uinfo.get_report_length = 0x30u8;
+    }
+
+    info.dev_type != HID_TYPE_UNKNOWN
+}
+
+fn handle_report_inner(hub: u8, info: &HidInfo, uinfo: &mut UsbInfo, size: u16) -> bool {
+    let b0: u8 = if size > 0u16 { UH_BUF[0] } else { 0u8 };
+    if hid_dualshock3_report(info, uinfo, b0, size) {
+        return false;
+    }
+    if hid_guncon3_report(info, uinfo, &mut UH_BUF, size) {
+        return false;
+    }
+    if hid_xbox_report(info, b0, size) {
+        return false;
+    }
+    if hid_switch_report(hub, info, uinfo, &mut UH_BUF, size) {
+        return false;
+    }
+    if uinfo.wait != 0u16 {
+        uinfo.tick = timer3_tick_raw();
+    }
+    size > 0u16
+}
+
+fn poll_hub_ready(hub: u8, info: &mut HidInfo, uinfo: &mut UsbInfo) {
+    if uinfo.wait != 0u16 {
+        if timer3_tick_raw_between(uinfo.tick, uinfo.tick +% uinfo.wait) {
+            return;
+        }
+    }
+    if !usb_host_ready(hub) {
+        return;
+    }
+
+    if info.hid_state == HID_STATE_READY {
+        if info.dev_type == HID_TYPE_ZAPPER {
+            hid_guncon3_poll(hub, uinfo);
+        } else if info.dev_type == HID_TYPE_PS3 {
+            hid_dualshock3_poll(hub, info, uinfo);
+        } else if info.dev_type == HID_TYPE_XBOX_360 {
+            hid_xbox_360_poll(hub, uinfo);
+        } else if info.dev_type == HID_TYPE_XBOX_ONE {
+            hid_xbox_one_poll(hub, uinfo);
+        } else if info.dev_type == HID_TYPE_SWITCH {
+            hid_switch_poll(hub, uinfo);
+        } else {
+            let mut sz: u16 = info.report_size >> 3u16;
+            if info.report_id != 0u8 {
+                sz = sz +% 1u16;
+            }
+            let _ok: bool = usb_host_in(hub, uinfo.ep_in, (sz & 0xFFu16) as u8);
+        }
+    } else if info.hid_state == HID_STATE_SET_IDLE {
+        let req: UsbSetupReq = UsbSetupReq {
+            req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE,
+            request: USB_HID_SET_IDLE,
+            value: 0u16,
+            index: uinfo.intf_no as u16,
+            length: 0u16,
+        };
+        let _ok: bool = usb_host_setup(hub, &req, &HID_EMPTY);
+        info.hid_state = HID_STATE_GET_REPORT;
+    } else if info.hid_state == HID_STATE_GET_REPORT {
+        let req: UsbSetupReq = UsbSetupReq {
+            req_type: USB_REQ_DIR_IN | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE,
+            request: USB_HID_GET_REPORT,
+            value: uinfo.get_report_value,
+            index: uinfo.intf_no as u16,
+            length: uinfo.get_report_length as u16,
+        };
+        let _ok: bool = usb_host_setup(hub, &req, &HID_EMPTY);
+        info.hid_state = HID_STATE_READY;
+    }
+}
+
+pub fn hid_init(flags: u8) {
+    HID_NEXT_HUB = 0u8;
+    usb_host_init(flags);
+}
+
+pub fn hid_poll_event(out_ev: &mut HidEvent) -> bool {
+    let mut uev: UsbHostEvent = UsbHostEvent {
+        kind: USB_HOST_EV_NONE,
+        hub: 0u8,
+        arg: 0u8,
+        size: 0u16,
+    };
+    if usb_host_poll_event(&mut uev) {
+        let h: u8 = uev.hub;
+        if uev.kind == USB_HOST_EV_DISCONNECTED {
+            if h == 0u8 {
+                HID_INFO_0.hid_state = HID_STATE_DISCONNECTED;
+                HID_INFO_0.report_size = 0u16;
+            } else {
+                HID_INFO_1.hid_state = HID_STATE_DISCONNECTED;
+                HID_INFO_1.report_size = 0u16;
+            }
+            out_ev.kind = HID_EV_DISCONNECTED;
+            out_ev.hub = h;
+            out_ev.size = 0u16;
+            return true;
+        }
+        if uev.kind == USB_HOST_EV_DEVICE_DESC {
+            if h == 0u8 {
+                handle_device_desc_inner(&mut HID_INFO_0, &mut USB_INFO_0);
+            } else {
+                handle_device_desc_inner(&mut HID_INFO_1, &mut USB_INFO_1);
+            }
+            return false;
+        }
+        if uev.kind == USB_HOST_EV_CONFIG_DESC {
+            let detected: bool = if h == 0u8 {
+                handle_config_desc_inner(0u8, &mut HID_INFO_0, &mut USB_INFO_0, uev.size)
+            } else {
+                handle_config_desc_inner(1u8, &mut HID_INFO_1, &mut USB_INFO_1, uev.size)
+            };
+            if detected {
+                out_ev.kind = HID_EV_DETECTED;
+                out_ev.hub = h;
+                out_ev.size = 0u16;
+                return true;
+            }
+            return false;
+        }
+        if uev.kind == USB_HOST_EV_HID_REPORT_DESC {
+            let detected: bool = if h == 0u8 {
+                handle_hid_report_desc_inner(&mut HID_INFO_0, &mut USB_INFO_0)
+            } else {
+                handle_hid_report_desc_inner(&mut HID_INFO_1, &mut USB_INFO_1)
+            };
+            if detected {
+                out_ev.kind = HID_EV_DETECTED;
+                out_ev.hub = h;
+                out_ev.size = 0u16;
+                return true;
+            }
+            return false;
+        }
+        if uev.kind == USB_HOST_EV_IN_DATA || uev.kind == USB_HOST_EV_HID_REPORT {
+            let deliver: bool = if h == 0u8 {
+                handle_report_inner(0u8, &HID_INFO_0, &mut USB_INFO_0, uev.size)
+            } else {
+                handle_report_inner(1u8, &HID_INFO_1, &mut USB_INFO_1, uev.size)
+            };
+            if deliver {
+                out_ev.kind = HID_EV_REPORT;
+                out_ev.hub = h;
+                out_ev.size = uev.size;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    if !usb_host_idle() {
+        return false;
+    }
+
+    let hub: u8 = HID_NEXT_HUB;
+    HID_NEXT_HUB = (HID_NEXT_HUB +% 1u8) & 1u8;
+    if hub == 0u8 {
+        poll_hub_ready(0u8, &mut HID_INFO_0, &mut USB_INFO_0);
+    } else {
+        poll_hub_ready(1u8, &mut HID_INFO_1, &mut USB_INFO_1);
+    }
+    false
+}

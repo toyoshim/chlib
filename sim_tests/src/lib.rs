@@ -920,4 +920,308 @@ pub fn main() {
             eprintln!("[SDCC baseline] cdc_example: ROM={rom_bytes} B, sim559 cycles={cycles}");
         }
     }
+
+    fn run_hid_enumeration_and_report(hex: &str, label: &str) -> u64 {
+        let mut sim = Simulator::new();
+        sim.load_intel_hex(hex, true).expect("load hid hex");
+        sim.run(RunConfig {
+            max_cycles: Some(500_000),
+            stop_on_halt: false,
+            ..Default::default()
+        });
+        let tx_boot = String::from_utf8_lossy(&sim.peripherals.uart0.tx_log).to_string();
+        assert!(
+            tx_boot.contains("HID Example"),
+            "{label}: missing HID Example banner:\n{tx_boot}"
+        );
+
+        // 1. Bus Reset
+        sim.peripherals.usb.trigger_bus_reset(sim.cpu.cycles);
+        sim.run(RunConfig {
+            max_cycles: Some(50_000),
+            stop_on_halt: false,
+            ..Default::default()
+        });
+
+        // 2. GET_DESCRIPTOR (Device, 18B: VID 0x0CA3, PID 0x0024)
+        let setup_dev = [0x80u8, 0x06, 0x00, 0x01, 0x00, 0x00, 0x12, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_dev).handshake, "ACK");
+        let r_dev = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_dev.handshake, "ACK", "{label}: Device desc");
+        assert_eq!(r_dev.tx_data.len(), 18);
+        assert_eq!(&r_dev.tx_data[8..10], &[0xA3, 0x0C], "{label}: idVendor 0x0CA3");
+        assert_eq!(&r_dev.tx_data[10..12], &[0x24, 0x00], "{label}: idProduct 0x0024");
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Out, 0, &[]).handshake, "ACK");
+
+        // 3. GET_DESCRIPTOR (Configuration, 41B)
+        let setup_cfg = [0x80u8, 0x06, 0x00, 0x02, 0x00, 0x00, 0x29, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_cfg).handshake, "ACK");
+        let r_cfg = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_cfg.handshake, "ACK", "{label}: Config desc");
+        assert_eq!(r_cfg.tx_data.len(), 41);
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Out, 0, &[]).handshake, "ACK");
+
+        // 4. GET_DESCRIPTOR (HID Report Descriptor, 101B = 64 + 37 multi-packet)
+        let setup_rpt = [0x81u8, 0x06, 0x00, 0x22, 0x00, 0x00, 0x65, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_rpt).handshake, "ACK");
+        let r_r1 = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_r1.handshake, "ACK", "{label}: HID Report desc packet 1");
+        assert_eq!(r_r1.tx_data.len(), 64);
+        assert_eq!(&r_r1.tx_data[0..4], &[0x05, 0x01, 0x09, 0x04]);
+        let r_r2 = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_r2.handshake, "ACK", "{label}: HID Report desc packet 2");
+        assert_eq!(r_r2.tx_data.len(), 37);
+        assert_eq!(&r_r2.tx_data[35..37], &[0xC0, 0xC0]);
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Out, 0, &[]).handshake, "ACK");
+
+        // 5. SET_ADDRESS (3) & SET_CONFIGURATION (1)
+        let setup_addr = [0x00u8, 0x05, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_addr).handshake, "ACK");
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::In, 0, &[]).handshake, "ACK");
+        assert_eq!(sim.peripherals.usb.dev_ad & 0x7F, 3);
+
+        let setup_setcfg = [0x00u8, 0x09, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_setcfg).handshake, "ACK");
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::In, 0, &[]).handshake, "ACK");
+
+        // 6. HID GET_REPORT (8 bytes)
+        let setup_getrpt = [0xA1u8, 0x01, 0x00, 0x01, 0x00, 0x00, 0x08, 0x00];
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Setup, 0, &setup_getrpt).handshake, "ACK");
+        let r_gr = usb_step_transfer(&mut sim, UsbToken::In, 0, &[]);
+        assert_eq!(r_gr.handshake, "ACK", "{label}: HID GET_REPORT");
+        assert_eq!(r_gr.tx_data, vec![0u8; 8]);
+        assert_eq!(usb_step_transfer(&mut sim, UsbToken::Out, 0, &[]).handshake, "ACK");
+
+        // 7. Interrupt IN EP1 (8-byte controller report)
+        sim.run(RunConfig {
+            max_cycles: Some(50_000),
+            stop_on_halt: false,
+            ..Default::default()
+        });
+        let r_ep1 = usb_step_transfer(&mut sim, UsbToken::In, 1, &[]);
+        assert_eq!(r_ep1.handshake, "ACK", "{label}: Interrupt IN EP1");
+        assert_eq!(r_ep1.tx_data, vec![0u8; 8]);
+
+        sim.cpu.cycles
+    }
+
+    #[test]
+    fn phase4_hid_example_enumerates_and_reports_on_sim559() {
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/usb/usb.aun",
+            "src/usb/usb_device.aun",
+            "src/usb/hid_device.aun",
+            "example/hid_example.aun",
+        ];
+
+        for release in [false, true] {
+            let out = compile_aun_files(&files, release);
+            let cycles = run_hid_enumeration_and_report(
+                &out.intel_hex,
+                if release { "Aun --release" } else { "Aun --debug" },
+            );
+            if release {
+                print_aun_metrics("hid_example", &out, Some(cycles));
+            }
+        }
+
+        let sdcc_ihx = repo_root().join("example/build/hid_example.ihx");
+        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
+            let rom_bytes = intel_hex_code_bytes(&hex);
+            let cycles = run_hid_enumeration_and_report(&hex, "SDCC baseline");
+            eprintln!("[SDCC baseline] hid_example: ROM={rom_bytes} B, sim559 cycles={cycles}");
+        }
+    }
+
+    #[test]
+    fn phase4_usb_host_init_and_poll_on_sim559() {
+        let harness = r#"
+use ch559::*;
+use serial::*;
+use usb_host::*;
+
+pub fn main() {
+    ch559_initialize();
+    usb_host_init(USE_HUB0 | USE_HUB1);
+    serial_println("USB_HOST:INIT");
+
+    let mut ev: UsbHostEvent = UsbHostEvent {
+        kind: 0u8,
+        hub: 0u8,
+        arg: 0u8,
+        size: 0u16,
+    };
+    let mut i: u16 = 0u16;
+    while i < 100u16 {
+        let _got: bool = usb_host_poll_event(&mut ev);
+        i = i +% 1u16;
+    }
+    if usb_host_idle() {
+        serial_println("USB_HOST:IDLE");
+    }
+    loop {}
+}
+"#;
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/timer3.aun",
+            "src/usb/usb.aun",
+            "src/usb/usb_host.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_with_inline(&files, "usb_host_smoke", harness, release);
+            let (mut sim, tx, _cycles) = run_hex_uart0(&out.intel_hex, 2_000_000);
+            assert!(
+                tx.contains("USB_HOST:INIT") && tx.contains("USB_HOST:IDLE"),
+                "usb_host smoke (release={release}) failed:\n{tx}"
+            );
+            // Verify host mode & SOF enabled
+            let usb_ctrl = sim.peripherals.read_sfr(0xE2, false, &sim.memory);
+            assert_ne!(usb_ctrl & 0x80, 0, "expected bUC_HOST_MODE set");
+            if release {
+                print_aun_metrics("usb_host_smoke", &out, None);
+            }
+        }
+    }
+
+    #[test]
+    fn phase4_hid_host_stack_and_parsers_on_sim559() {
+        let harness = r#"
+use ch559::*;
+use hid::*;
+use hid_dualshock3::*;
+use hid_guncon3::*;
+use hid_keyboard::*;
+use hid_switch::*;
+use hid_types::*;
+use hid_xbox::*;
+use serial::*;
+use usb::*;
+use usb_host::*;
+
+// Standard gamepad HID report descriptor (101B MD mini style)
+const SAMPLE_RPT_DESC: [u8; 101] = [
+    0x05u8, 0x01u8, 0x09u8, 0x04u8, 0xA1u8, 0x01u8, 0xA1u8, 0x02u8,
+    0x75u8, 0x08u8, 0x95u8, 0x05u8, 0x15u8, 0x00u8, 0x26u8, 0xFFu8,
+    0x00u8, 0x35u8, 0x00u8, 0x46u8, 0xFFu8, 0x00u8, 0x09u8, 0x30u8,
+    0x09u8, 0x30u8, 0x09u8, 0x30u8, 0x09u8, 0x30u8, 0x09u8, 0x31u8,
+    0x81u8, 0x02u8, 0x75u8, 0x04u8, 0x95u8, 0x01u8, 0x25u8, 0x07u8,
+    0x46u8, 0x3Bu8, 0x01u8, 0x65u8, 0x14u8, 0x09u8, 0x00u8, 0x81u8,
+    0x42u8, 0x65u8, 0x00u8, 0x75u8, 0x01u8, 0x95u8, 0x0Au8, 0x25u8,
+    0x01u8, 0x45u8, 0x01u8, 0x05u8, 0x09u8, 0x19u8, 0x01u8, 0x29u8,
+    0x0Au8, 0x81u8, 0x02u8, 0x06u8, 0x00u8, 0xFFu8, 0x75u8, 0x01u8,
+    0x95u8, 0x0Au8, 0x25u8, 0x01u8, 0x45u8, 0x01u8, 0x09u8, 0x01u8,
+    0x81u8, 0x02u8, 0xC0u8, 0xA1u8, 0x02u8, 0x75u8, 0x08u8, 0x95u8,
+    0x04u8, 0x46u8, 0xFFu8, 0x00u8, 0x26u8, 0xFFu8, 0x00u8, 0x09u8,
+    0x02u8, 0x91u8, 0x02u8, 0xC0u8, 0xC0u8,
+];
+
+static mut RPT_TMP: [u8; 101] in XData = [0u8; 101];
+static mut GC3_PKT: [u8; 15] in XData = [
+    0x10u8, 0x20u8, 0x30u8, 0x40u8, 0x50u8, 0x60u8, 0x70u8, 0x80u8,
+    0x90u8, 0xA0u8, 0xB0u8, 0xC0u8, 0xD0u8, 0xE0u8, 0x55u8,
+];
+
+pub fn main() {
+    ch559_initialize();
+    hid_init(USE_HUB0 | USE_HUB1);
+
+    let mut ev: HidEvent = HidEvent {
+        kind: HID_EV_NONE,
+        hub: 0u8,
+        size: 0u16,
+    };
+    let _got: bool = hid_poll_event(&mut ev);
+
+    // 1. Verify HID Report Descriptor parser
+    let mut i: u16 = 0u16;
+    while i < 101u16 {
+        RPT_TMP[i] = SAMPLE_RPT_DESC[i];
+        i = i +% 1u16;
+    }
+    HID_INFO_0.dev_type = HID_TYPE_UNKNOWN;
+    hid_parse_report_desc(&mut HID_INFO_0, &RPT_TMP, 101u16);
+    if HID_INFO_0.dev_type == HID_TYPE_GENERIC
+        && HID_INFO_0.report_size == 64u16
+        && HID_INFO_0.axis[0] == 24u16
+        && HID_INFO_0.axis[1] == 32u16
+        && HID_INFO_0.button[0] == 44u16
+    {
+        serial_println("RPT_PARSE:PASS");
+    } else {
+        serial_println("RPT_PARSE:FAIL");
+    }
+
+    // 2. Verify controller detection helpers (Xbox 360 / Switch / Keyboard)
+    let mut uinfo: UsbInfo = UsbInfo {
+        dev_class: 0u8, subclass: 0u8, protocol: 0u8,
+        vid: 0u16, pid: 0u16, bcd_device: 0u16, ep_max_packet_size: 0u16,
+        ep_out: 0u8, ep_in: 0u8, drv_state: 0u8, cmd_count: 0u8,
+        intf_no: 0u8, tick: 0u16, wait: 0u16, get_report_value: 0u16, get_report_length: 0u8,
+    };
+    let ok_xbox: bool = hid_xbox_check_device_desc(&mut HID_INFO_1, 0x045Eu16, 0x028Eu16, 0u8, 0u8, 0u8)
+        && HID_INFO_1.dev_type == HID_TYPE_XBOX_360
+        && hid_xbox_initialize(&mut HID_INFO_1, &mut uinfo)
+        && HID_INFO_1.report_size == 160u16;
+    let ok_sw: bool = hid_switch_check_device_desc(&mut HID_INFO_1, &mut uinfo, 0x057Eu16, 0x2009u16)
+        && HID_INFO_1.dev_type == HID_TYPE_SWITCH
+        && hid_switch_initialize(&mut HID_INFO_1)
+        && HID_INFO_1.report_id == 0x30u8;
+    let ok_kb: bool = hid_keyboard_check_device_desc(&mut HID_INFO_1, USB_CLASS_HID, USB_HID_SUBCLASS_BOOT, USB_HID_PROTOCOL_KEYBOARD)
+        && hid_keyboard_initialize(&mut HID_INFO_1)
+        && HID_INFO_1.report_size == 8u16;
+    let ok_ds3: bool = hid_dualshock3_check_device_desc(&mut HID_INFO_1, &mut uinfo, 0x054Cu16, 0x0268u16)
+        && HID_INFO_1.dev_type == HID_TYPE_PS3;
+
+    // 3. Verify GunCon3 decode runs cleanly and transforms payload
+    let before0: u8 = GC3_PKT[0];
+    hid_guncon3_decode(&mut GC3_PKT);
+    let ok_gc3: bool = GC3_PKT[0] != before0;
+
+    if ok_xbox && ok_sw && ok_kb && ok_ds3 && ok_gc3 {
+        serial_println("HID_DRIVERS:PASS");
+    } else {
+        serial_println("HID_DRIVERS:FAIL");
+    }
+    loop {}
+}
+"#;
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/timer3.aun",
+            "src/usb/usb.aun",
+            "src/usb/usb_host.aun",
+            "src/usb/hid/hid_types.aun",
+            "src/usb/hid/hid_keyboard.aun",
+            "src/usb/hid/hid_mouse.aun",
+            "src/usb/hid/hid_dualshock3.aun",
+            "src/usb/hid/hid_guncon3.aun",
+            "src/usb/hid/hid_switch.aun",
+            "src/usb/hid/hid_xbox.aun",
+            "src/usb/hid/hid.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_with_inline(&files, "hid_host_stack_test", harness, release);
+            let (_sim, tx, _cycles) = run_hex_uart0(&out.intel_hex, 3_000_000);
+            for expected in ["RPT_PARSE:PASS", "HID_DRIVERS:PASS"] {
+                assert!(
+                    tx.contains(expected),
+                    "hid_host_stack (release={release}) missing `{expected}`:\n{tx}"
+                );
+            }
+            if release {
+                print_aun_metrics("hid_host_stack_test", &out, None);
+            }
+        }
+    }
 }
