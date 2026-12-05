@@ -216,6 +216,15 @@ fn smp_fail(out: &mut [u8], reason: u8) -> u8 {
     2u8
 }
 
+fn copy_rev(dst: &mut [u8], dst_off: u16, src: &[u8], src_off: u16, len: u8) {
+    let mut i: u16 = 0u16;
+    let last: u16 = (len -% 1u8) as u16;
+    while i < (len as u16) {
+        dst[dst_off +% i] = src[src_off +% (last -% i)];
+        i = i +% 1u16;
+    }
+}
+
 pub fn smp_handle_pdu(
     s: &mut SmpSession,
     pdu: &[u8],
@@ -229,110 +238,80 @@ pub fn smp_handle_pdu(
     }
     let op: u8 = pdu[pdu_off];
 
-    if op == SMP_OP_PAIRING_REQUEST {
-        if pdu_len != 7u8 || out_max < 7u8 {
-            return smp_fail(out, SMP_PF_UNSPECIFIED);
-        }
-        s.bond_set = false;
-        let mut i: u16 = 0u16;
-        while i < 7u16 {
-            s.preq[i] = pdu[pdu_off +% (6u16 -% i)];
-            i = i +% 1u16;
-        }
-        out[0] = SMP_OP_PAIRING_RESPONSE;
-        if s.passkey != 0u32 {
-            out[1] = SMP_IO_DISPLAY_ONLY;
-            out[3] = SMP_AUTH_BONDING | SMP_AUTH_MITM;
-        } else {
-            out[1] = SMP_IO_NO_INPUT_OUTPUT;
-            out[3] = SMP_AUTH_BONDING;
-        }
-        out[2] = 0x00u8; // OOB not present
-        out[4] = 16u8;   // max_enc_key_size
-        out[5] = 0u8;    // initiator_kd
-        out[6] = SMP_KD_ENC_KEY;
-
-        let peer_io: u8 = s.preq[5];
-        let peer_authreq: u8 = s.preq[3];
-        let both_mitm: bool = (peer_authreq & SMP_AUTH_MITM) != 0u8 && (out[3] & SMP_AUTH_MITM) != 0u8;
-        let peer_can_input: bool = peer_io == SMP_IO_KEYBOARD_ONLY || peer_io == SMP_IO_KEYBOARD_DISPLAY;
-        s.jw_mode = !(both_mitm && peer_can_input && out[1] == SMP_IO_DISPLAY_ONLY);
-
-        let mut j: u16 = 0u16;
-        while j < 7u16 {
-            s.pres[j] = out[6u16 -% j];
-            j = j +% 1u16;
-        }
-        s.smp_state = SMP_STATE_AWAITING_CONFIRM;
-        return 7u8;
-    }
-
-    if op == SMP_OP_PAIRING_CONFIRM {
-        if pdu_len != 17u8 || out_max < 17u8 || s.smp_state != SMP_STATE_AWAITING_CONFIRM {
-            return smp_fail(out, SMP_PF_UNSPECIFIED);
-        }
-        let mut i: u16 = 0u16;
-        while i < 16u16 {
-            s.mconfirm[i] = pdu[pdu_off +% 1u16 +% (15u16 -% i)];
-            i = i +% 1u16;
-        }
-        ensure_tk_keys(s);
-        random_fill(&mut s.srand, 16u8);
-        smp_c1(s, &s.srand);
-        out[0] = SMP_OP_PAIRING_CONFIRM;
-        let mut j: u16 = 0u16;
-        while j < 16u16 {
-            out[1u16 +% j] = SMP_TMP_OUT[15u16 -% j];
-            j = j +% 1u16;
-        }
-        s.smp_state = SMP_STATE_AWAITING_RANDOM;
-        return 17u8;
-    }
-
-    if op == SMP_OP_PAIRING_RANDOM {
-        if pdu_len != 17u8 || out_max < 17u8 || s.smp_state != SMP_STATE_AWAITING_RANDOM {
-            return smp_fail(out, SMP_PF_UNSPECIFIED);
-        }
-        let mut i: u16 = 0u16;
-        while i < 16u16 {
-            s.mrand[i] = pdu[pdu_off +% 1u16 +% (15u16 -% i)];
-            i = i +% 1u16;
-        }
-        smp_c1(s, &s.mrand);
-        let mut k: u16 = 0u16;
-        while k < 16u16 {
-            if SMP_TMP_OUT[k] != s.mconfirm[k] {
-                s.smp_state = SMP_STATE_FAILED;
-                return smp_fail(out, SMP_PF_CONFIRM_VALUE_FAILED);
+    match op {
+        SMP_OP_PAIRING_REQUEST => {
+            if pdu_len != 7u8 || out_max < 7u8 {
+                return smp_fail(out, SMP_PF_UNSPECIFIED);
             }
-            k = k +% 1u16;
+            s.bond_set = false;
+            copy_rev(&mut s.preq, 0u16, pdu, pdu_off, 7u8);
+            out[0] = SMP_OP_PAIRING_RESPONSE;
+            if s.passkey != 0u32 {
+                out[1] = SMP_IO_DISPLAY_ONLY;
+                out[3] = SMP_AUTH_BONDING | SMP_AUTH_MITM;
+            } else {
+                out[1] = SMP_IO_NO_INPUT_OUTPUT;
+                out[3] = SMP_AUTH_BONDING;
+            }
+            out[2] = 0x00u8; // OOB not present
+            out[4] = 16u8;   // max_enc_key_size
+            out[5] = 0u8;    // initiator_kd
+            out[6] = SMP_KD_ENC_KEY;
+
+            let peer_io: u8 = s.preq[5];
+            let peer_authreq: u8 = s.preq[3];
+            let both_mitm: bool = (peer_authreq & SMP_AUTH_MITM) != 0u8 && (out[3] & SMP_AUTH_MITM) != 0u8;
+            let peer_can_input: bool = peer_io == SMP_IO_KEYBOARD_ONLY || peer_io == SMP_IO_KEYBOARD_DISPLAY;
+            s.jw_mode = !(both_mitm && peer_can_input && out[1] == SMP_IO_DISPLAY_ONLY);
+
+            copy_rev(&mut s.pres, 0u16, out, 0u16, 7u8);
+            s.smp_state = SMP_STATE_AWAITING_CONFIRM;
+            7u8
         }
-        smp_s1(&s.srand, &s.mrand, &mut s.stk);
-        out[0] = SMP_OP_PAIRING_RANDOM;
-        let mut j: u16 = 0u16;
-        while j < 16u16 {
-            out[1u16 +% j] = s.srand[15u16 -% j];
-            j = j +% 1u16;
+        SMP_OP_PAIRING_CONFIRM => {
+            if pdu_len != 17u8 || out_max < 17u8 || s.smp_state != SMP_STATE_AWAITING_CONFIRM {
+                return smp_fail(out, SMP_PF_UNSPECIFIED);
+            }
+            copy_rev(&mut s.mconfirm, 0u16, pdu, pdu_off +% 1u16, 16u8);
+            ensure_tk_keys(s);
+            random_fill(&mut s.srand, 16u8);
+            smp_c1(s, &s.srand);
+            out[0] = SMP_OP_PAIRING_CONFIRM;
+            copy_rev(out, 1u16, &SMP_TMP_OUT, 0u16, 16u8);
+            s.smp_state = SMP_STATE_AWAITING_RANDOM;
+            17u8
         }
-        s.smp_state = SMP_STATE_STK_READY;
-        return 17u8;
+        SMP_OP_PAIRING_RANDOM => {
+            if pdu_len != 17u8 || out_max < 17u8 || s.smp_state != SMP_STATE_AWAITING_RANDOM {
+                return smp_fail(out, SMP_PF_UNSPECIFIED);
+            }
+            copy_rev(&mut s.mrand, 0u16, pdu, pdu_off +% 1u16, 16u8);
+            smp_c1(s, &s.mrand);
+            let mut k: u16 = 0u16;
+            while k < 16u16 {
+                if SMP_TMP_OUT[k] != s.mconfirm[k] {
+                    s.smp_state = SMP_STATE_FAILED;
+                    return smp_fail(out, SMP_PF_CONFIRM_VALUE_FAILED);
+                }
+                k = k +% 1u16;
+            }
+            smp_s1(&s.srand, &s.mrand, &mut s.stk);
+            out[0] = SMP_OP_PAIRING_RANDOM;
+            copy_rev(out, 1u16, &s.srand, 0u16, 16u8);
+            s.smp_state = SMP_STATE_STK_READY;
+            17u8
+        }
+        SMP_OP_PAIRING_FAILED => {
+            s.smp_state = SMP_STATE_FAILED;
+            0u8
+        }
+        SMP_OP_ENCRYPTION_INFO
+        | SMP_OP_MASTER_IDENTIFICATION
+        | SMP_OP_IDENTITY_INFO
+        | SMP_OP_IDENTITY_ADDR_INFO
+        | SMP_OP_SIGNING_INFO => 0u8,
+        _ => smp_fail(out, SMP_PF_COMMAND_NOT_SUPPORTED),
     }
-
-    if op == SMP_OP_PAIRING_FAILED {
-        s.smp_state = SMP_STATE_FAILED;
-        return 0u8;
-    }
-
-    if op == SMP_OP_ENCRYPTION_INFO
-        || op == SMP_OP_MASTER_IDENTIFICATION
-        || op == SMP_OP_IDENTITY_INFO
-        || op == SMP_OP_IDENTITY_ADDR_INFO
-        || op == SMP_OP_SIGNING_INFO
-    {
-        return 0u8;
-    }
-
-    smp_fail(out, SMP_PF_COMMAND_NOT_SUPPORTED)
 }
 
 pub fn smp_get_stk_wire(s: &SmpSession, out16: &mut [u8]) {

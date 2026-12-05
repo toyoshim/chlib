@@ -305,557 +305,561 @@ fn step_hub(hub: u8) -> bool {
         }
     }
 
-    if st == ST_IDLE {
-        let attached: bool = if hub == 0u8 {
-            (USB_HUB_ST & B_UHS_H0_ATTACH) != 0u8
-        } else {
-            (USB_HUB_ST & B_UHS_H1_ATTACH) != 0u8
-        };
-        if attached {
-            delay_ms_state(hub, 1000u16, ST_CONNECT);
-        }
-        return false;
-    }
-    if st == ST_CONNECT {
-        start_connect(hub);
-        return false;
-    }
-    if st == ST_RESET {
-        if hub == 0u8 {
-            UHUB0_CTRL = UHUB0_CTRL & (B_UH_BUS_RESET ^ 0xFFu8);
-        } else {
-            UHUB1_CTRL = UHUB1_CTRL & (B_UH_BUS_RESET ^ 0xFFu8);
-        }
-        delay_us_state(hub, 1000u16, ST_ENABLE);
-        return false;
-    }
-    if st == ST_ENABLE {
-        let attached: bool = if hub == 0u8 {
-            (USB_HUB_ST & B_UHS_H0_ATTACH) != 0u8
-        } else {
-            (USB_HUB_ST & B_UHS_H1_ATTACH) != 0u8
-        };
-        if !attached {
-            return false;
-        }
-        RESETTING[h] = false;
-        if hub == 0u8 {
-            if (USB_HUB_ST & B_UHS_DM_LEVEL) != 0u8 {
-                UHUB0_CTRL = UHUB0_CTRL | B_UH_LOW_SPEED;
+    match st {
+        ST_IDLE => {
+            let attached: bool = if hub == 0u8 {
+                (USB_HUB_ST & B_UHS_H0_ATTACH) != 0u8
+            } else {
+                (USB_HUB_ST & B_UHS_H1_ATTACH) != 0u8
+            };
+            if attached {
+                delay_ms_state(hub, 1000u16, ST_CONNECT);
             }
-            UHUB0_CTRL = UHUB0_CTRL | B_UH_PORT_EN;
-        } else {
-            if (USB_HUB_ST & B_UHS_HM_LEVEL) != 0u8 {
-                UHUB1_CTRL = UHUB1_CTRL | B_UH_LOW_SPEED;
-            }
-            UHUB1_CTRL = UHUB1_CTRL | B_UH_PORT_EN;
-        }
-        let next: u8 = if INITIAL_CHECK[h] {
-            ST_GET_DEVICE_DESC
-        } else {
-            ST_SET_ADDRESS
-        };
-        delay_ms_state(hub, 10u16, next);
-        return false;
-    }
-    if st == ST_SET_ADDRESS {
-        if !lock_tx(hub, 0u8) {
             return false;
         }
-        CUR_SET_ADDR = if HUB_ADDR[h] != 0u8 {
-            HUB_ADDR[h]
-        } else {
-            1u8 +% hub
-        };
-        fill_setup(
-            USB_REQ_DIR_OUT | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
-            USB_SET_ADDRESS,
-            CUR_SET_ADDR as u16,
-            0u16,
-            0u16,
-        );
-        host_setup_transfer(hub, ST_SET_ADDRESS_DONE);
-        return false;
-    }
-    if st == ST_SET_ADDRESS_DONE {
-        unlock_tx(hub);
-        let _lk: bool = lock_tx(hub, CUR_SET_ADDR);
-        delay_ms_state(hub, 5u16, ST_GET_DEVICE_DESC);
-        return false;
-    }
-    if st == ST_GET_DEVICE_DESC {
-        if INITIAL_CHECK[h] && !lock_tx(hub, 0u8) {
-            return false;
-        }
-        let req_len: u16 = if INITIAL_CHECK[h] { 8u16 } else { 18u16 };
-        fill_setup(
-            USB_REQ_DIR_IN | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
-            USB_GET_DESCRIPTOR,
-            (USB_DESC_DEVICE as u16) << 8u16,
-            0u16,
-            req_len,
-        );
-        host_setup_transfer(hub, ST_GET_DEVICE_DESC_RECV);
-        return false;
-    }
-    if st == ST_GET_DEVICE_DESC_RECV {
-        let max_pkt0: u16 = UH_BUF[7] as u16;
-        EP_MAX_PKT[ep_slot(hub, 0u8)] = max_pkt0;
-        if INITIAL_CHECK[h] {
-            unlock_tx(hub);
+        ST_CONNECT => {
             start_connect(hub);
-            INITIAL_CHECK[h] = false;
-            delay_ms_state(hub, 15u16, ST_RESET);
             return false;
         }
-        let dev_cls: u8 = UH_BUF[4];
-        let dev_sub: u8 = UH_BUF[5];
-        let dev_proto: u8 = UH_BUF[6];
-        IS_HID[h] = dev_cls == USB_CLASS_HID;
-        HID_BOOT[h] = if dev_cls != USB_CLASS_HID || dev_sub != USB_HID_SUBCLASS_BOOT {
-            BOOT_NOT_SUPPORTED
-        } else if dev_proto == USB_HID_PROTOCOL_KEYBOARD {
-            BOOT_SELECTED
-        } else {
-            BOOT_SUPPORTED
-        };
-        HUB_PORTS[h] = if dev_cls == USB_CLASS_HUB { 1u8 } else { 0u8 };
-        STR_INDICES[0] = UH_BUF[14];
-        STR_INDICES[1] = UH_BUF[15];
-        STR_INDICES[2] = UH_BUF[16];
-        CUR_STR_LEN = 2u16;
-        CUR_CFG_LEN = 9u16;
-        CUR_HUB_DESC_LEN = 8u16;
-        HID_INTF_NO[h] = 0xFFu8;
-        delay_us_state(hub, 1000u16, ST_GET_STRING_DESC);
-        emit_event(USB_HOST_EV_DEVICE_DESC, hub, 0u8, 18u16);
-        return false;
-    }
-    if st == ST_GET_STRING_DESC {
-        let slot: u8 = find_next_string_slot();
-        if slot == 0xFFu8 {
-            HUB_ST[h] = ST_GET_CONFIG_DESC;
-            return true;
+        ST_RESET => {
+            if hub == 0u8 {
+                UHUB0_CTRL = UHUB0_CTRL & (B_UH_BUS_RESET ^ 0xFFu8);
+            } else {
+                UHUB1_CTRL = UHUB1_CTRL & (B_UH_BUS_RESET ^ 0xFFu8);
+            }
+            delay_us_state(hub, 1000u16, ST_ENABLE);
+            return false;
         }
-        let sidx: u8 = STR_INDICES[slot as u16];
-        fill_setup(
-            USB_REQ_DIR_IN | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
-            USB_GET_DESCRIPTOR,
-            ((USB_DESC_STRING as u16) << 8u16) | (sidx as u16),
-            0x0409u16,
-            CUR_STR_LEN,
-        );
-        host_setup_transfer(hub, ST_GET_STRING_DESC_RECV);
-        return false;
-    }
-    if st == ST_GET_STRING_DESC_RECV {
-        if CUR_STR_LEN == 2u16 {
-            let blen: u8 = UH_BUF[0];
-            if blen != 2u8 && blen != 0u8 {
-                CUR_STR_LEN = blen as u16;
-                delay_us_state(hub, 1000u16, ST_GET_STRING_DESC);
+        ST_ENABLE => {
+            let attached: bool = if hub == 0u8 {
+                (USB_HUB_ST & B_UHS_H0_ATTACH) != 0u8
+            } else {
+                (USB_HUB_ST & B_UHS_H1_ATTACH) != 0u8
+            };
+            if !attached {
                 return false;
             }
-        }
-        let slot: u8 = find_next_string_slot();
-        let sidx: u8 = if slot != 0xFFu8 {
-            let v: u8 = STR_INDICES[slot as u16];
-            STR_INDICES[slot as u16] = 0u8;
-            v
-        } else {
-            0u8
-        };
-        let got_len: u16 = CUR_STR_LEN;
-        if find_next_string_slot() != 0xFFu8 {
-            CUR_STR_LEN = 2u16;
-            delay_us_state(hub, 1000u16, ST_GET_STRING_DESC);
-        } else {
-            delay_us_state(hub, 1000u16, ST_GET_CONFIG_DESC);
-        }
-        emit_event(USB_HOST_EV_STRING_DESC, hub, sidx, got_len);
-        return false;
-    }
-    if st == ST_GET_CONFIG_DESC {
-        fill_setup(
-            USB_REQ_DIR_IN | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
-            USB_GET_DESCRIPTOR,
-            (USB_DESC_CONFIGURATION as u16) << 8u16,
-            0u16,
-            CUR_CFG_LEN,
-        );
-        host_setup_transfer(hub, ST_GET_CONFIG_DESC_RECV);
-        return false;
-    }
-    if st == ST_GET_CONFIG_DESC_RECV {
-        let total_len: u16 = (UH_BUF[2] as u16) | ((UH_BUF[3] as u16) << 8u16);
-        if CUR_CFG_LEN != total_len && total_len <= 1024u16 {
-            CUR_CFG_LEN = total_len;
-            delay_us_state(hub, 1000u16, ST_GET_CONFIG_DESC);
+            RESETTING[h] = false;
+            if hub == 0u8 {
+                if (USB_HUB_ST & B_UHS_DM_LEVEL) != 0u8 {
+                    UHUB0_CTRL = UHUB0_CTRL | B_UH_LOW_SPEED;
+                }
+                UHUB0_CTRL = UHUB0_CTRL | B_UH_PORT_EN;
+            } else {
+                if (USB_HUB_ST & B_UHS_HM_LEVEL) != 0u8 {
+                    UHUB1_CTRL = UHUB1_CTRL | B_UH_LOW_SPEED;
+                }
+                UHUB1_CTRL = UHUB1_CTRL | B_UH_PORT_EN;
+            }
+            let next: u8 = if INITIAL_CHECK[h] {
+                ST_GET_DEVICE_DESC
+            } else {
+                ST_SET_ADDRESS
+            };
+            delay_ms_state(hub, 10u16, next);
             return false;
         }
-        HUB_ST[h] = ST_CONFIG_PARSE_CONT;
-        emit_event(USB_HOST_EV_CONFIG_DESC, hub, 0u8, total_len);
-        return false;
-    }
-    if st == ST_CONFIG_PARSE_CONT {
-        let total_len: u16 = (UH_BUF[2] as u16) | ((UH_BUF[3] as u16) << 8u16);
-        CUR_CFG_VAL = UH_BUF[5];
-        NO_REMOTE_WAKEUP[h] = (UH_BUF[7] & 0x20u8) == 0u8;
-
-        let mut ep_idx: u8 = 1u8;
-        while ep_idx < 16u8 {
-            EP_MAX_PKT[ep_slot(hub, ep_idx)] = 0u16;
-            ep_idx = ep_idx +% 1u8;
-        }
-
-        let mut selected: bool = false;
-        let mut off: u16 = 0u16;
-        while off < total_len {
-            let blen: u8 = UH_BUF[off];
-            if blen == 0u8 {
-                break;
+        ST_SET_ADDRESS => {
+            if !lock_tx(hub, 0u8) {
+                return false;
             }
-            let btype: u8 = UH_BUF[off +% 1u16];
-            if btype == USB_DESC_INTERFACE {
-                if selected {
+            CUR_SET_ADDR = if HUB_ADDR[h] != 0u8 {
+                HUB_ADDR[h]
+            } else {
+                1u8 +% hub
+            };
+            fill_setup(
+                USB_REQ_DIR_OUT | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
+                USB_SET_ADDRESS,
+                CUR_SET_ADDR as u16,
+                0u16,
+                0u16,
+            );
+            host_setup_transfer(hub, ST_SET_ADDRESS_DONE);
+            return false;
+        }
+        ST_SET_ADDRESS_DONE => {
+            unlock_tx(hub);
+            let _lk: bool = lock_tx(hub, CUR_SET_ADDR);
+            delay_ms_state(hub, 5u16, ST_GET_DEVICE_DESC);
+            return false;
+        }
+        ST_GET_DEVICE_DESC => {
+            if INITIAL_CHECK[h] && !lock_tx(hub, 0u8) {
+                return false;
+            }
+            let req_len: u16 = if INITIAL_CHECK[h] { 8u16 } else { 18u16 };
+            fill_setup(
+                USB_REQ_DIR_IN | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
+                USB_GET_DESCRIPTOR,
+                (USB_DESC_DEVICE as u16) << 8u16,
+                0u16,
+                req_len,
+            );
+            host_setup_transfer(hub, ST_GET_DEVICE_DESC_RECV);
+            return false;
+        }
+        ST_GET_DEVICE_DESC_RECV => {
+            let max_pkt0: u16 = UH_BUF[7] as u16;
+            EP_MAX_PKT[ep_slot(hub, 0u8)] = max_pkt0;
+            if INITIAL_CHECK[h] {
+                unlock_tx(hub);
+                start_connect(hub);
+                INITIAL_CHECK[h] = false;
+                delay_ms_state(hub, 15u16, ST_RESET);
+                return false;
+            }
+            let dev_cls: u8 = UH_BUF[4];
+            let dev_sub: u8 = UH_BUF[5];
+            let dev_proto: u8 = UH_BUF[6];
+            IS_HID[h] = dev_cls == USB_CLASS_HID;
+            HID_BOOT[h] = if dev_cls != USB_CLASS_HID || dev_sub != USB_HID_SUBCLASS_BOOT {
+                BOOT_NOT_SUPPORTED
+            } else if dev_proto == USB_HID_PROTOCOL_KEYBOARD {
+                BOOT_SELECTED
+            } else {
+                BOOT_SUPPORTED
+            };
+            HUB_PORTS[h] = if dev_cls == USB_CLASS_HUB { 1u8 } else { 0u8 };
+            STR_INDICES[0] = UH_BUF[14];
+            STR_INDICES[1] = UH_BUF[15];
+            STR_INDICES[2] = UH_BUF[16];
+            CUR_STR_LEN = 2u16;
+            CUR_CFG_LEN = 9u16;
+            CUR_HUB_DESC_LEN = 8u16;
+            HID_INTF_NO[h] = 0xFFu8;
+            delay_us_state(hub, 1000u16, ST_GET_STRING_DESC);
+            emit_event(USB_HOST_EV_DEVICE_DESC, hub, 0u8, 18u16);
+            return false;
+        }
+        ST_GET_STRING_DESC => {
+            let slot: u8 = find_next_string_slot();
+            if slot == 0xFFu8 {
+                HUB_ST[h] = ST_GET_CONFIG_DESC;
+                return true;
+            }
+            let sidx: u8 = STR_INDICES[slot as u16];
+            fill_setup(
+                USB_REQ_DIR_IN | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
+                USB_GET_DESCRIPTOR,
+                ((USB_DESC_STRING as u16) << 8u16) | (sidx as u16),
+                0x0409u16,
+                CUR_STR_LEN,
+            );
+            host_setup_transfer(hub, ST_GET_STRING_DESC_RECV);
+            return false;
+        }
+        ST_GET_STRING_DESC_RECV => {
+            if CUR_STR_LEN == 2u16 {
+                let blen: u8 = UH_BUF[0];
+                if blen != 2u8 && blen != 0u8 {
+                    CUR_STR_LEN = blen as u16;
+                    delay_us_state(hub, 1000u16, ST_GET_STRING_DESC);
+                    return false;
+                }
+            }
+            let slot: u8 = find_next_string_slot();
+            let sidx: u8 = if slot != 0xFFu8 {
+                let v: u8 = STR_INDICES[slot as u16];
+                STR_INDICES[slot as u16] = 0u8;
+                v
+            } else {
+                0u8
+            };
+            let got_len: u16 = CUR_STR_LEN;
+            if find_next_string_slot() != 0xFFu8 {
+                CUR_STR_LEN = 2u16;
+                delay_us_state(hub, 1000u16, ST_GET_STRING_DESC);
+            } else {
+                delay_us_state(hub, 1000u16, ST_GET_CONFIG_DESC);
+            }
+            emit_event(USB_HOST_EV_STRING_DESC, hub, sidx, got_len);
+            return false;
+        }
+        ST_GET_CONFIG_DESC => {
+            fill_setup(
+                USB_REQ_DIR_IN | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
+                USB_GET_DESCRIPTOR,
+                (USB_DESC_CONFIGURATION as u16) << 8u16,
+                0u16,
+                CUR_CFG_LEN,
+            );
+            host_setup_transfer(hub, ST_GET_CONFIG_DESC_RECV);
+            return false;
+        }
+        ST_GET_CONFIG_DESC_RECV => {
+            let total_len: u16 = (UH_BUF[2] as u16) | ((UH_BUF[3] as u16) << 8u16);
+            if CUR_CFG_LEN != total_len && total_len <= 1024u16 {
+                CUR_CFG_LEN = total_len;
+                delay_us_state(hub, 1000u16, ST_GET_CONFIG_DESC);
+                return false;
+            }
+            HUB_ST[h] = ST_CONFIG_PARSE_CONT;
+            emit_event(USB_HOST_EV_CONFIG_DESC, hub, 0u8, total_len);
+            return false;
+        }
+        ST_CONFIG_PARSE_CONT => {
+            let total_len: u16 = (UH_BUF[2] as u16) | ((UH_BUF[3] as u16) << 8u16);
+            CUR_CFG_VAL = UH_BUF[5];
+            NO_REMOTE_WAKEUP[h] = (UH_BUF[7] & 0x20u8) == 0u8;
+
+            let mut ep_idx: u8 = 1u8;
+            while ep_idx < 16u8 {
+                EP_MAX_PKT[ep_slot(hub, ep_idx)] = 0u16;
+                ep_idx = ep_idx +% 1u8;
+            }
+
+            let mut selected: bool = false;
+            let mut off: u16 = 0u16;
+            while off < total_len {
+                let blen: u8 = UH_BUF[off];
+                if blen == 0u8 {
                     break;
                 }
-                let intf_no: u8 = UH_BUF[off +% 2u16];
-                let intf_cls: u8 = UH_BUF[off +% 5u16];
-                let intf_sub: u8 = UH_BUF[off +% 6u16];
-                let intf_proto: u8 = UH_BUF[off +% 7u16];
-                if intf_cls == USB_CLASS_HID {
-                    IS_HID[h] = true;
-                    if intf_sub == USB_HID_SUBCLASS_BOOT {
-                        HID_BOOT[h] = if intf_proto == USB_HID_PROTOCOL_KEYBOARD {
-                            BOOT_SELECTED
-                        } else {
-                            BOOT_SUPPORTED
-                        };
+                let btype: u8 = UH_BUF[off +% 1u16];
+                if btype == USB_DESC_INTERFACE {
+                    if selected {
+                        break;
                     }
+                    let intf_no: u8 = UH_BUF[off +% 2u16];
+                    let intf_cls: u8 = UH_BUF[off +% 5u16];
+                    let intf_sub: u8 = UH_BUF[off +% 6u16];
+                    let intf_proto: u8 = UH_BUF[off +% 7u16];
+                    if intf_cls == USB_CLASS_HID {
+                        IS_HID[h] = true;
+                        if intf_sub == USB_HID_SUBCLASS_BOOT {
+                            HID_BOOT[h] = if intf_proto == USB_HID_PROTOCOL_KEYBOARD {
+                                BOOT_SELECTED
+                            } else {
+                                BOOT_SUPPORTED
+                            };
+                        }
+                    }
+                    if (IS_HID[h] && HID_INTF_NO[h] == 0xFFu8) || HID_INTF_NO[h] == intf_no {
+                        HID_INTF_NO[h] = intf_no;
+                        CUR_HID_RPT_IDX = intf_no as u16;
+                        selected = true;
+                    }
+                } else if btype == USB_DESC_HID {
+                    CUR_HID_RPT_LEN = (UH_BUF[off +% 7u16] as u16) | ((UH_BUF[off +% 8u16] as u16) << 8u16);
+                } else if btype == USB_DESC_ENDPOINT {
+                    let ep_addr: u8 = UH_BUF[off +% 2u16] & 0x0Fu8;
+                    let max_p: u16 = (UH_BUF[off +% 4u16] as u16) | ((UH_BUF[off +% 5u16] as u16) << 8u16);
+                    EP_MAX_PKT[ep_slot(hub, ep_addr)] = max_p;
                 }
-                if (IS_HID[h] && HID_INTF_NO[h] == 0xFFu8) || HID_INTF_NO[h] == intf_no {
-                    HID_INTF_NO[h] = intf_no;
-                    CUR_HID_RPT_IDX = intf_no as u16;
-                    selected = true;
-                }
-            } else if btype == USB_DESC_HID {
-                CUR_HID_RPT_LEN = (UH_BUF[off +% 7u16] as u16) | ((UH_BUF[off +% 8u16] as u16) << 8u16);
-            } else if btype == USB_DESC_ENDPOINT {
-                let ep_addr: u8 = UH_BUF[off +% 2u16] & 0x0Fu8;
-                let max_p: u16 = (UH_BUF[off +% 4u16] as u16) | ((UH_BUF[off +% 5u16] as u16) << 8u16);
-                EP_MAX_PKT[ep_slot(hub, ep_addr)] = max_p;
+                off = off +% (blen as u16);
             }
-            off = off +% (blen as u16);
-        }
-        delay_ms_state(hub, 5u16, ST_SET_CONFIG);
-        return false;
-    }
-    if st == ST_SET_CONFIG {
-        fill_setup(
-            USB_REQ_DIR_OUT | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
-            USB_SET_CONFIGURATION,
-            CUR_CFG_VAL as u16,
-            0u16,
-            0u16,
-        );
-        host_setup_transfer(hub, ST_SET_CONFIG_DONE);
-        return false;
-    }
-    if st == ST_SET_CONFIG_DONE {
-        let mut i: u8 = 0u8;
-        while i < 16u8 {
-            BULK_OUT_TOG[ep_slot(hub, i)] = 0u8;
-            i = i +% 1u8;
-        }
-        delay_us_state(hub, 1000u16, ST_SET_FEATURE);
-        return false;
-    }
-    if st == ST_SET_FEATURE {
-        let next: u8 = if IS_HID[h] || HUB_PORTS[h] != 0u8 {
-            ST_EXTRA_SETUP
-        } else {
-            ST_DONE
-        };
-        if NO_REMOTE_WAKEUP[h] {
-            HUB_ST[h] = next;
-            return true;
-        }
-        DO_NOT_RETRY[h] = true;
-        fill_setup(
-            USB_REQ_DIR_OUT | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
-            USB_SET_FEATURE,
-            0x0001u16,
-            0u16,
-            0u16,
-        );
-        host_setup_transfer(hub, next);
-        return false;
-    }
-    if st == ST_EXTRA_SETUP {
-        let next: u8 = if HUB_PORTS[h] != 0u8 {
-            ST_GET_HUB_DESC
-        } else if HID_BOOT[h] != BOOT_NOT_SUPPORTED {
-            ST_HID_SET_PROTOCOL
-        } else {
-            ST_GET_HID_REPORT_DESC
-        };
-        delay_us_state(hub, 1000u16, next);
-        return false;
-    }
-    if st == ST_GET_HID_REPORT_DESC {
-        fill_setup(
-            USB_REQ_DIR_IN | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_INTERFACE,
-            USB_GET_DESCRIPTOR,
-            (USB_DESC_HID_REPORT as u16) << 8u16,
-            CUR_HID_RPT_IDX,
-            CUR_HID_RPT_LEN,
-        );
-        host_setup_transfer(hub, ST_GET_HID_REPORT_DESC_RECV);
-        return false;
-    }
-    if st == ST_GET_HID_REPORT_DESC_RECV {
-        unlock_tx(hub);
-        delay_ms_state(hub, 5u16, ST_READY);
-        emit_event(USB_HOST_EV_HID_REPORT_DESC, hub, 0u8, CUR_HID_RPT_LEN);
-        return false;
-    }
-    if st == ST_HID_SET_PROTOCOL {
-        let proto: u16 = if HID_BOOT[h] == BOOT_SELECTED { 0u16 } else { 1u16 };
-        fill_setup(
-            USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE,
-            USB_HID_SET_PROTOCOL,
-            proto,
-            0u16,
-            0u16,
-        );
-        host_setup_transfer(hub, ST_HID_SET_PROTOCOL_DONE);
-        return false;
-    }
-    if st == ST_HID_SET_PROTOCOL_DONE {
-        let next: u8 = if HID_BOOT[h] == BOOT_SELECTED {
-            ST_DONE
-        } else {
-            ST_GET_HID_REPORT_DESC
-        };
-        delay_ms_state(hub, 5u16, next);
-        return false;
-    }
-    if st == ST_GET_HUB_DESC {
-        fill_setup(
-            USB_REQ_DIR_IN | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_DEVICE,
-            USB_GET_DESCRIPTOR,
-            (USB_DESC_HUB as u16) << 8u16,
-            0u16,
-            CUR_HUB_DESC_LEN,
-        );
-        host_setup_transfer(hub, ST_GET_HUB_DESC_RECV);
-        return false;
-    }
-    if st == ST_GET_HUB_DESC_RECV {
-        let dlen: u16 = UH_BUF[0] as u16;
-        if CUR_HUB_DESC_LEN != dlen && dlen > 0u16 {
-            CUR_HUB_DESC_LEN = dlen;
-            delay_us_state(hub, 500u16, ST_GET_HUB_DESC);
+            delay_ms_state(hub, 5u16, ST_SET_CONFIG);
             return false;
         }
-        HUB_PORTS[h] = UH_BUF[2];
-        CUR_PORT_IDX = 1u8;
-        delay_ms_state(hub, 5u16, ST_SET_PORT_POWER);
-        return false;
-    }
-    if st == ST_SET_PORT_POWER {
-        if CUR_PORT_IDX > HUB_PORTS[h] {
+        ST_SET_CONFIG => {
+            fill_setup(
+                USB_REQ_DIR_OUT | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
+                USB_SET_CONFIGURATION,
+                CUR_CFG_VAL as u16,
+                0u16,
+                0u16,
+            );
+            host_setup_transfer(hub, ST_SET_CONFIG_DONE);
+            return false;
+        }
+        ST_SET_CONFIG_DONE => {
+            let mut i: u8 = 0u8;
+            while i < 16u8 {
+                BULK_OUT_TOG[ep_slot(hub, i)] = 0u8;
+                i = i +% 1u8;
+            }
+            delay_us_state(hub, 1000u16, ST_SET_FEATURE);
+            return false;
+        }
+        ST_SET_FEATURE => {
+            let next: u8 = if IS_HID[h] || HUB_PORTS[h] != 0u8 {
+                ST_EXTRA_SETUP
+            } else {
+                ST_DONE
+            };
+            if NO_REMOTE_WAKEUP[h] {
+                HUB_ST[h] = next;
+                return true;
+            }
+            DO_NOT_RETRY[h] = true;
+            fill_setup(
+                USB_REQ_DIR_OUT | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_DEVICE,
+                USB_SET_FEATURE,
+                0x0001u16,
+                0u16,
+                0u16,
+            );
+            host_setup_transfer(hub, next);
+            return false;
+        }
+        ST_EXTRA_SETUP => {
+            let next: u8 = if HUB_PORTS[h] != 0u8 {
+                ST_GET_HUB_DESC
+            } else if HID_BOOT[h] != BOOT_NOT_SUPPORTED {
+                ST_HID_SET_PROTOCOL
+            } else {
+                ST_GET_HID_REPORT_DESC
+            };
+            delay_us_state(hub, 1000u16, next);
+            return false;
+        }
+        ST_GET_HID_REPORT_DESC => {
+            fill_setup(
+                USB_REQ_DIR_IN | USB_REQ_TYPE_STANDARD | USB_REQ_RECPT_INTERFACE,
+                USB_GET_DESCRIPTOR,
+                (USB_DESC_HID_REPORT as u16) << 8u16,
+                CUR_HID_RPT_IDX,
+                CUR_HID_RPT_LEN,
+            );
+            host_setup_transfer(hub, ST_GET_HID_REPORT_DESC_RECV);
+            return false;
+        }
+        ST_GET_HID_REPORT_DESC_RECV => {
+            unlock_tx(hub);
+            delay_ms_state(hub, 5u16, ST_READY);
+            emit_event(USB_HOST_EV_HID_REPORT_DESC, hub, 0u8, CUR_HID_RPT_LEN);
+            return false;
+        }
+        ST_HID_SET_PROTOCOL => {
+            let proto: u16 = if HID_BOOT[h] == BOOT_SELECTED { 0u16 } else { 1u16 };
+            fill_setup(
+                USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE,
+                USB_HID_SET_PROTOCOL,
+                proto,
+                0u16,
+                0u16,
+            );
+            host_setup_transfer(hub, ST_HID_SET_PROTOCOL_DONE);
+            return false;
+        }
+        ST_HID_SET_PROTOCOL_DONE => {
+            let next: u8 = if HID_BOOT[h] == BOOT_SELECTED {
+                ST_DONE
+            } else {
+                ST_GET_HID_REPORT_DESC
+            };
+            delay_ms_state(hub, 5u16, next);
+            return false;
+        }
+        ST_GET_HUB_DESC => {
+            fill_setup(
+                USB_REQ_DIR_IN | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_DEVICE,
+                USB_GET_DESCRIPTOR,
+                (USB_DESC_HUB as u16) << 8u16,
+                0u16,
+                CUR_HUB_DESC_LEN,
+            );
+            host_setup_transfer(hub, ST_GET_HUB_DESC_RECV);
+            return false;
+        }
+        ST_GET_HUB_DESC_RECV => {
+            let dlen: u16 = UH_BUF[0] as u16;
+            if CUR_HUB_DESC_LEN != dlen && dlen > 0u16 {
+                CUR_HUB_DESC_LEN = dlen;
+                delay_us_state(hub, 500u16, ST_GET_HUB_DESC);
+                return false;
+            }
+            HUB_PORTS[h] = UH_BUF[2];
             CUR_PORT_IDX = 1u8;
+            delay_ms_state(hub, 5u16, ST_SET_PORT_POWER);
+            return false;
+        }
+        ST_SET_PORT_POWER => {
+            if CUR_PORT_IDX > HUB_PORTS[h] {
+                CUR_PORT_IDX = 1u8;
+                delay_ms_state(hub, 5u16, ST_CLEAR_PORT_CONN);
+                return false;
+            }
+            fill_setup(
+                USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
+                USB_SET_FEATURE,
+                USB_FEATURE_PORT_POWER as u16,
+                CUR_PORT_IDX as u16,
+                0u16,
+            );
+            host_setup_transfer(hub, ST_SET_PORT_POWER_DONE);
+            return false;
+        }
+        ST_SET_PORT_POWER_DONE => {
+            CUR_PORT_IDX = CUR_PORT_IDX +% 1u8;
+            delay_ms_state(hub, 5u16, ST_SET_PORT_POWER);
+            return false;
+        }
+        ST_CLEAR_PORT_CONN => {
+            if CUR_PORT_IDX > HUB_PORTS[h] {
+                HUB_ST[h] = ST_DONE;
+                return true;
+            }
+            fill_setup(
+                USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
+                USB_CLEAR_FEATURE,
+                USB_FEATURE_C_PORT_CONNECTION as u16,
+                CUR_PORT_IDX as u16,
+                0u16,
+            );
+            host_setup_transfer(hub, ST_CLEAR_PORT_CONN_DONE);
+            return false;
+        }
+        ST_CLEAR_PORT_CONN_DONE => {
+            CUR_PORT_IDX = CUR_PORT_IDX +% 1u8;
             delay_ms_state(hub, 5u16, ST_CLEAR_PORT_CONN);
             return false;
         }
-        fill_setup(
-            USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
-            USB_SET_FEATURE,
-            USB_FEATURE_PORT_POWER as u16,
-            CUR_PORT_IDX as u16,
-            0u16,
-        );
-        host_setup_transfer(hub, ST_SET_PORT_POWER_DONE);
-        return false;
-    }
-    if st == ST_SET_PORT_POWER_DONE {
-        CUR_PORT_IDX = CUR_PORT_IDX +% 1u8;
-        delay_ms_state(hub, 5u16, ST_SET_PORT_POWER);
-        return false;
-    }
-    if st == ST_CLEAR_PORT_CONN {
-        if CUR_PORT_IDX > HUB_PORTS[h] {
-            HUB_ST[h] = ST_DONE;
-            return true;
-        }
-        fill_setup(
-            USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
-            USB_CLEAR_FEATURE,
-            USB_FEATURE_C_PORT_CONNECTION as u16,
-            CUR_PORT_IDX as u16,
-            0u16,
-        );
-        host_setup_transfer(hub, ST_CLEAR_PORT_CONN_DONE);
-        return false;
-    }
-    if st == ST_CLEAR_PORT_CONN_DONE {
-        CUR_PORT_IDX = CUR_PORT_IDX +% 1u8;
-        delay_ms_state(hub, 5u16, ST_CLEAR_PORT_CONN);
-        return false;
-    }
-    if st == ST_DONE {
-        unlock_tx(hub);
-        delay_ms_state(hub, 5u16, ST_READY);
-        return false;
-    }
-    if st == ST_READY || st == ST_HALT {
-        return false;
-    }
-    if st == ST_IN_RECV {
-        let got: u16 = USER_REQ_SIZE -% TX_SIZE;
-        let ep: u8 = TX_EP_PID & 0x0Fu8;
-        DO_NOT_RETRY[h] = false;
-        unlock_tx(hub);
-        delay_us_state(hub, 250u16, ST_READY);
-        emit_event(USB_HOST_EV_IN_DATA, hub, ep, got);
-        return false;
-    }
-    if st == ST_OUT_DONE {
-        unlock_tx(hub);
-        delay_us_state(hub, 250u16, ST_READY);
-        return false;
-    }
-    if st == ST_HID_GET_REPORT {
-        let got: u16 = USER_REQ_SIZE -% TX_SIZE;
-        let ep: u8 = TX_EP_PID & 0x0Fu8;
-        let ok: bool = !DO_NOT_RETRY[h];
-        DO_NOT_RETRY[h] = false;
-        unlock_tx(hub);
-        delay_us_state(hub, 250u16, ST_READY);
-        if ok {
-            emit_event(USB_HOST_EV_HID_REPORT, hub, ep, got);
-        }
-        return false;
-    }
-    if st == ST_DELAY_US {
-        if timer3_tick_raw_between(DELAY_BEGIN[h], DELAY_END[h]) {
-            return false;
-        }
-        HUB_ST[h] = DELAY_NEXT[h];
-        return true;
-    }
-    if st == ST_DELAY_MS {
-        if timer3_tick_msec_between(DELAY_BEGIN[h], DELAY_END[h]) {
-            return false;
-        }
-        HUB_ST[h] = DELAY_NEXT[h];
-        return true;
-    }
-    if st == ST_TRANSACTION {
-        if !UIF_TRANSFER {
-            return false;
-        }
-        UH_EP_PID = 0u8;
-        let mut pid: u8 = TX_EP_PID >> 4u8;
-        let token: u8 = USB_INT_ST & MASK_UIS_HRES;
-        let rx_len: u16 = USB_RX_LEN as u16;
-        if pid == USB_PID_IN && token != USB_PID_NAK && token != USB_PID_STALL {
-            let mut i: u16 = 0u16;
-            while i < rx_len {
-                UH_BUF[TX_BUF_OFF +% i] = UH_RX_BUF[i];
-                i = i +% 1u16;
-            }
-            TX_BUF_OFF = TX_BUF_OFF +% rx_len;
-            TX_SIZE = TX_SIZE -% rx_len;
-        }
-        if token == USB_PID_STALL {
+        ST_DONE => {
             unlock_tx(hub);
-            UH_BUF[0] = 0u8;
-            HUB_ST[h] = TX_RECV_STATE;
-            return true;
+            delay_ms_state(hub, 5u16, ST_READY);
+            return false;
         }
-        if U_TOG_OK || token == USB_PID_DATA0 || token == USB_PID_DATA1 || token == 0u8 {
-            let ep_mp: u16 = EP_MAX_PKT[ep_slot(hub, TX_EP_PID & 0x0Fu8)];
-            if TX_SIZE != 0u16 && rx_len == ep_mp {
-                delay_us_state(hub, 250u16, ST_TRANSACTION_CONT);
+        ST_READY | ST_HALT => {
+            return false;
+        }
+        ST_IN_RECV => {
+            let got: u16 = USER_REQ_SIZE -% TX_SIZE;
+            let ep: u8 = TX_EP_PID & 0x0Fu8;
+            DO_NOT_RETRY[h] = false;
+            unlock_tx(hub);
+            delay_us_state(hub, 250u16, ST_READY);
+            emit_event(USB_HOST_EV_IN_DATA, hub, ep, got);
+            return false;
+        }
+        ST_OUT_DONE => {
+            unlock_tx(hub);
+            delay_us_state(hub, 250u16, ST_READY);
+            return false;
+        }
+        ST_HID_GET_REPORT => {
+            let got: u16 = USER_REQ_SIZE -% TX_SIZE;
+            let ep: u8 = TX_EP_PID & 0x0Fu8;
+            let ok: bool = !DO_NOT_RETRY[h];
+            DO_NOT_RETRY[h] = false;
+            unlock_tx(hub);
+            delay_us_state(hub, 250u16, ST_READY);
+            if ok {
+                emit_event(USB_HOST_EV_HID_REPORT, hub, ep, got);
+            }
+            return false;
+        }
+        ST_DELAY_US => {
+            if timer3_tick_raw_between(DELAY_BEGIN[h], DELAY_END[h]) {
                 return false;
             }
-            if pid == USB_PID_SETUP {
-                let req_dir: u8 = UH_TX_BUF[0] & USB_REQ_DIR_MASK;
-                let wlen: u16 = (UH_TX_BUF[6] as u16) | ((UH_TX_BUF[7] as u16) << 8u16);
-                if req_dir == USB_REQ_DIR_IN {
-                    pid = USB_PID_IN;
-                    if wlen != 0u16 {
-                        delay_us_state(hub, 500u16, ST_TRANSACTION_IN);
-                        return false;
-                    }
-                } else {
-                    pid = USB_PID_OUT;
-                    if wlen != 0u16 {
-                        delay_us_state(hub, 500u16, ST_TRANSACTION_OUT);
-                        return false;
-                    }
-                }
-            }
-            if TX_STAGE == 0u8 {
-                TX_STAGE = 1u8;
-                if pid == USB_PID_IN {
-                    delay_us_state(hub, 250u16, ST_TRANSACTION_OUT);
-                    return false;
-                } else if pid == USB_PID_OUT {
-                    delay_us_state(hub, 250u16, ST_TRANSACTION_IN);
-                    return false;
-                }
-            }
-            if TX_RECV_STATE == ST_OUT_DONE {
-                let slot: u16 = ep_slot(hub, TX_EP_PID & 0x0Fu8);
-                BULK_OUT_TOG[slot] = BULK_OUT_TOG[slot] ^ 1u8;
-            }
-            HUB_ST[h] = TX_RECV_STATE;
-            DO_NOT_RETRY[h] = false;
+            HUB_ST[h] = DELAY_NEXT[h];
             return true;
         }
-        if token == USB_PID_NAK {
-            if DO_NOT_RETRY[h] {
+        ST_DELAY_MS => {
+            if timer3_tick_msec_between(DELAY_BEGIN[h], DELAY_END[h]) {
+                return false;
+            }
+            HUB_ST[h] = DELAY_NEXT[h];
+            return true;
+        }
+        ST_TRANSACTION => {
+            if !UIF_TRANSFER {
+                return false;
+            }
+            UH_EP_PID = 0u8;
+            let mut pid: u8 = TX_EP_PID >> 4u8;
+            let token: u8 = USB_INT_ST & MASK_UIS_HRES;
+            let rx_len: u16 = USB_RX_LEN as u16;
+            if pid == USB_PID_IN && token != USB_PID_NAK && token != USB_PID_STALL {
+                let mut i: u16 = 0u16;
+                while i < rx_len {
+                    UH_BUF[TX_BUF_OFF +% i] = UH_RX_BUF[i];
+                    i = i +% 1u16;
+                }
+                TX_BUF_OFF = TX_BUF_OFF +% rx_len;
+                TX_SIZE = TX_SIZE -% rx_len;
+            }
+            if token == USB_PID_STALL {
+                unlock_tx(hub);
+                UH_BUF[0] = 0u8;
                 HUB_ST[h] = TX_RECV_STATE;
                 return true;
             }
-            delay_us_state(hub, 250u16, ST_TRANSACTION_RETRY);
+            if U_TOG_OK || token == USB_PID_DATA0 || token == USB_PID_DATA1 || token == 0u8 {
+                let ep_mp: u16 = EP_MAX_PKT[ep_slot(hub, TX_EP_PID & 0x0Fu8)];
+                if TX_SIZE != 0u16 && rx_len == ep_mp {
+                    delay_us_state(hub, 250u16, ST_TRANSACTION_CONT);
+                    return false;
+                }
+                if pid == USB_PID_SETUP {
+                    let req_dir: u8 = UH_TX_BUF[0] & USB_REQ_DIR_MASK;
+                    let wlen: u16 = (UH_TX_BUF[6] as u16) | ((UH_TX_BUF[7] as u16) << 8u16);
+                    if req_dir == USB_REQ_DIR_IN {
+                        pid = USB_PID_IN;
+                        if wlen != 0u16 {
+                            delay_us_state(hub, 500u16, ST_TRANSACTION_IN);
+                            return false;
+                        }
+                    } else {
+                        pid = USB_PID_OUT;
+                        if wlen != 0u16 {
+                            delay_us_state(hub, 500u16, ST_TRANSACTION_OUT);
+                            return false;
+                        }
+                    }
+                }
+                if TX_STAGE == 0u8 {
+                    TX_STAGE = 1u8;
+                    if pid == USB_PID_IN {
+                        delay_us_state(hub, 250u16, ST_TRANSACTION_OUT);
+                        return false;
+                    } else if pid == USB_PID_OUT {
+                        delay_us_state(hub, 250u16, ST_TRANSACTION_IN);
+                        return false;
+                    }
+                }
+                if TX_RECV_STATE == ST_OUT_DONE {
+                    let slot: u16 = ep_slot(hub, TX_EP_PID & 0x0Fu8);
+                    BULK_OUT_TOG[slot] = BULK_OUT_TOG[slot] ^ 1u8;
+                }
+                HUB_ST[h] = TX_RECV_STATE;
+                DO_NOT_RETRY[h] = false;
+                return true;
+            }
+            if token == USB_PID_NAK {
+                if DO_NOT_RETRY[h] {
+                    HUB_ST[h] = TX_RECV_STATE;
+                    return true;
+                }
+                delay_us_state(hub, 250u16, ST_TRANSACTION_RETRY);
+                return false;
+            }
+            HUB_ST[h] = ST_HALT;
             return false;
         }
-        HUB_ST[h] = ST_HALT;
-        return false;
-    }
-    if st == ST_TRANSACTION_IN {
-        let ep: u8 = TX_EP_PID & 0x0Fu8;
-        let wlen: u16 = (UH_TX_BUF[6] as u16) | ((UH_TX_BUF[7] as u16) << 8u16);
-        USER_REQ_SIZE = if TX_STAGE == 1u8 { 0u16 } else { wlen };
-        let tog: u8 = if TX_STAGE == 1u8 { AUTO_TOGGLE } else { 0u8 };
-        host_in_transfer(hub, ep, USER_REQ_SIZE, TX_RECV_STATE, tog);
-        return false;
-    }
-    if st == ST_TRANSACTION_OUT {
-        let ep: u8 = TX_EP_PID & 0x0Fu8;
-        let wlen: u16 = (UH_TX_BUF[6] as u16) | ((UH_TX_BUF[7] as u16) << 8u16);
-        let sz: u16 = if TX_STAGE == 1u8 { 0u16 } else { wlen };
-        let tog: u8 = if TX_STAGE != 2u8 { AUTO_TOGGLE } else { 0u8 };
-        host_out_transfer(hub, ep, sz, TX_RECV_STATE, tog);
-        return false;
-    }
-    if st == ST_TRANSACTION_CONT {
-        host_transact_cont(hub, AUTO_TOGGLE);
-        return false;
-    }
-    if st == ST_TRANSACTION_RETRY {
-        UH_EP_PID = TX_EP_PID;
-        UIF_TRANSFER = false;
-        HUB_ST[h] = ST_TRANSACTION;
-        return false;
-    }
+        ST_TRANSACTION_IN => {
+            let ep: u8 = TX_EP_PID & 0x0Fu8;
+            let wlen: u16 = (UH_TX_BUF[6] as u16) | ((UH_TX_BUF[7] as u16) << 8u16);
+            USER_REQ_SIZE = if TX_STAGE == 1u8 { 0u16 } else { wlen };
+            let tog: u8 = if TX_STAGE == 1u8 { AUTO_TOGGLE } else { 0u8 };
+            host_in_transfer(hub, ep, USER_REQ_SIZE, TX_RECV_STATE, tog);
+            return false;
+        }
+        ST_TRANSACTION_OUT => {
+            let ep: u8 = TX_EP_PID & 0x0Fu8;
+            let wlen: u16 = (UH_TX_BUF[6] as u16) | ((UH_TX_BUF[7] as u16) << 8u16);
+            let sz: u16 = if TX_STAGE == 1u8 { 0u16 } else { wlen };
+            let tog: u8 = if TX_STAGE != 2u8 { AUTO_TOGGLE } else { 0u8 };
+            host_out_transfer(hub, ep, sz, TX_RECV_STATE, tog);
+            return false;
+        }
+        ST_TRANSACTION_CONT => {
+            host_transact_cont(hub, AUTO_TOGGLE);
+            return false;
+        }
+        ST_TRANSACTION_RETRY => {
+            UH_EP_PID = TX_EP_PID;
+            UIF_TRANSFER = false;
+            HUB_ST[h] = ST_TRANSACTION;
+            return false;
+        }
 
-    HUB_ST[h] = ST_HALT;
+        _ => {
+            HUB_ST[h] = ST_HALT;
+        }
+    }
     false
 }
 

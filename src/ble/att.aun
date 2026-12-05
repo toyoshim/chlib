@@ -132,6 +132,14 @@ fn do_write(
     0u8
 }
 
+fn copy_store_to_out(out: &mut [u8], out_off: u16, store: &[u8], src_off: u16, len: u8) {
+    let mut k: u8 = 0u8;
+    while k < len {
+        out[out_off +% (k as u16)] = store[src_off +% (k as u16)];
+        k = k +% 1u8;
+    }
+}
+
 pub fn att_dispatch(
     db: &[BleAttr],
     db_count: u8,
@@ -148,299 +156,197 @@ pub fn att_dispatch(
         return 0u8;
     }
     let op: u8 = req[req_off];
+    let lim: u8 = if out_max < mtu { out_max } else { mtu };
+    let h1: u16 = if req_len >= 3u8 { read_u16_le(req, req_off +% 1u16) } else { 0u16 };
+    let h2: u16 = if req_len >= 5u8 { read_u16_le(req, req_off +% 3u16) } else { 0u16 };
 
-    if op == ATT_OP_EXCHANGE_MTU_REQ {
-        if req_len != 3u8 {
-            return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
-        }
-        out[0] = ATT_OP_EXCHANGE_MTU_RSP;
-        write_u16_le(out, 1u16, mtu as u16);
-        return 3u8;
-    }
-
-    if op == ATT_OP_READ_BY_GROUP_TYPE_REQ {
-        if req_len != 7u8 && req_len != 21u8 {
-            return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
-        }
-        let start_h: u16 = read_u16_le(req, req_off +% 1u16);
-        let end_h: u16 = read_u16_le(req, req_off +% 3u16);
-        if start_h == 0u16 || start_h > end_h {
-            return err_rsp(out, op, start_h, ATT_ERR_INVALID_HANDLE);
-        }
-        if req_len != 7u8 {
-            return err_rsp(out, op, start_h, ATT_ERR_ATTRIBUTE_NOT_FOUND);
-        }
-        let gtype: u16 = read_u16_le(req, req_off +% 5u16);
-        if gtype != UUID_PRIMARY_SERVICE && gtype != UUID_SECONDARY_SERVICE {
-            return err_rsp(out, op, start_h, ATT_ERR_ATTRIBUTE_NOT_FOUND);
-        }
-        let mut rec_len: u8 = 0u8;
-        let mut pos: u8 = 2u8;
-        let mut i: u8 = 0u8;
-        while i < db_count {
-            let a_uuid: u16 = db[i as u16].type_uuid;
-            let a_h: u16 = db[i as u16].handle;
-            if a_uuid == gtype && a_h >= start_h && a_h <= end_h {
-                let a_vlen: u8 = db[i as u16].val_len;
-                let a_voff: u16 = db[i as u16].val_off;
-                let this_len_u16: u16 = 4u16 +% (a_vlen as u16);
-                if this_len_u16 > 255u16 {
-                    break;
-                }
-                let this_len: u8 = this_len_u16 as u8;
-                if rec_len == 0u8 {
-                    rec_len = this_len;
-                } else if this_len != rec_len {
-                    break;
-                }
-                let next_pos: u16 = (pos as u16) +% (rec_len as u16);
-                if next_pos > (out_max as u16) || next_pos > (mtu as u16) {
-                    break;
-                }
-                write_u16_le(out, pos as u16, a_h);
-                write_u16_le(out, (pos +% 2u8) as u16, group_end(db, db_count, i));
-                let mut k: u8 = 0u8;
-                while k < a_vlen {
-                    out[(pos +% 4u8 +% k) as u16] = store[a_voff +% (k as u16)];
-                    k = k +% 1u8;
-                }
-                pos = pos +% rec_len;
+    match op {
+        ATT_OP_EXCHANGE_MTU_REQ => {
+            if req_len != 3u8 {
+                return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
             }
-            i = i +% 1u8;
+            out[0] = ATT_OP_EXCHANGE_MTU_RSP;
+            write_u16_le(out, 1u16, mtu as u16);
+            3u8
         }
-        if pos == 2u8 {
-            return err_rsp(out, op, start_h, ATT_ERR_ATTRIBUTE_NOT_FOUND);
-        }
-        out[0] = ATT_OP_READ_BY_GROUP_TYPE_RSP;
-        out[1] = rec_len;
-        return pos;
-    }
-
-    if op == ATT_OP_READ_BY_TYPE_REQ {
-        if req_len != 7u8 && req_len != 21u8 {
-            return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
-        }
-        let start_h: u16 = read_u16_le(req, req_off +% 1u16);
-        let end_h: u16 = read_u16_le(req, req_off +% 3u16);
-        if start_h == 0u16 || start_h > end_h {
-            return err_rsp(out, op, start_h, ATT_ERR_INVALID_HANDLE);
-        }
-        if req_len != 7u8 {
-            return err_rsp(out, op, start_h, ATT_ERR_ATTRIBUTE_NOT_FOUND);
-        }
-        let rtype: u16 = read_u16_le(req, req_off +% 5u16);
-        let mut rec_len: u8 = 0u8;
-        let mut pos: u8 = 2u8;
-        let mut i: u8 = 0u8;
-        while i < db_count {
-            let a_uuid: u16 = db[i as u16].type_uuid;
-            let a_h: u16 = db[i as u16].handle;
-            if a_uuid == rtype && a_h >= start_h && a_h <= end_h {
-                let a_vlen: u8 = db[i as u16].val_len;
-                let a_voff: u16 = db[i as u16].val_off;
-                let this_len_u16: u16 = 2u16 +% (a_vlen as u16);
-                if this_len_u16 > 255u16 {
-                    break;
-                }
-                let this_len: u8 = this_len_u16 as u8;
-                if rec_len == 0u8 {
-                    rec_len = this_len;
-                } else if this_len != rec_len {
-                    break;
-                }
-                let next_pos: u16 = (pos as u16) +% (rec_len as u16);
-                if next_pos > (out_max as u16) || next_pos > (mtu as u16) {
-                    break;
-                }
-                write_u16_le(out, pos as u16, a_h);
-                let mut k: u8 = 0u8;
-                while k < a_vlen {
-                    out[(pos +% 2u8 +% k) as u16] = store[a_voff +% (k as u16)];
-                    k = k +% 1u8;
-                }
-                pos = pos +% rec_len;
+        ATT_OP_READ_BY_GROUP_TYPE_REQ | ATT_OP_READ_BY_TYPE_REQ => {
+            let is_group: bool = op == ATT_OP_READ_BY_GROUP_TYPE_REQ;
+            if req_len != 7u8 && req_len != 21u8 {
+                return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
             }
-            i = i +% 1u8;
-        }
-        if pos == 2u8 {
-            return err_rsp(out, op, start_h, ATT_ERR_ATTRIBUTE_NOT_FOUND);
-        }
-        out[0] = ATT_OP_READ_BY_TYPE_RSP;
-        out[1] = rec_len;
-        return pos;
-    }
-
-    if op == ATT_OP_FIND_INFO_REQ {
-        if req_len != 5u8 {
-            return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
-        }
-        let start_h: u16 = read_u16_le(req, req_off +% 1u16);
-        let end_h: u16 = read_u16_le(req, req_off +% 3u16);
-        if start_h == 0u16 || start_h > end_h {
-            return err_rsp(out, op, start_h, ATT_ERR_INVALID_HANDLE);
-        }
-        let mut pos: u8 = 2u8;
-        let mut i: u8 = 0u8;
-        while i < db_count {
-            let a_h: u16 = db[i as u16].handle;
-            if a_h >= start_h && a_h <= end_h {
-                let next_pos: u16 = (pos as u16) +% 4u16;
-                if next_pos > (out_max as u16) || next_pos > (mtu as u16) {
-                    break;
-                }
-                write_u16_le(out, pos as u16, a_h);
-                write_u16_le(out, (pos +% 2u8) as u16, db[i as u16].type_uuid);
-                pos = pos +% 4u8;
+            if h1 == 0u16 || h1 > h2 {
+                return err_rsp(out, op, h1, ATT_ERR_INVALID_HANDLE);
             }
-            i = i +% 1u8;
-        }
-        if pos == 2u8 {
-            return err_rsp(out, op, start_h, ATT_ERR_ATTRIBUTE_NOT_FOUND);
-        }
-        out[0] = ATT_OP_FIND_INFO_RSP;
-        out[1] = 0x01u8; // UUID16 format
-        return pos;
-    }
-
-    if op == ATT_OP_FIND_BY_TYPE_REQ {
-        if req_len < 7u8 {
-            return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
-        }
-        let start_h: u16 = read_u16_le(req, req_off +% 1u16);
-        let end_h: u16 = read_u16_le(req, req_off +% 3u16);
-        if start_h == 0u16 || start_h > end_h {
-            return err_rsp(out, op, start_h, ATT_ERR_INVALID_HANDLE);
-        }
-        let rtype: u16 = read_u16_le(req, req_off +% 5u16);
-        let val_len: u8 = req_len -% 7u8;
-        let mut pos: u8 = 1u8;
-        let mut i: u8 = 0u8;
-        while i < db_count {
-            let a_h: u16 = db[i as u16].handle;
-            if db[i as u16].type_uuid == rtype
-                && a_h >= start_h
-                && a_h <= end_h
-                && db[i as u16].val_len == val_len
-            {
-                let a_voff: u16 = db[i as u16].val_off;
-                let mut eq: bool = true;
-                let mut k: u8 = 0u8;
-                while k < val_len {
-                    if store[a_voff +% (k as u16)] != req[req_off +% 7u16 +% (k as u16)] {
-                        eq = false;
+            if req_len != 7u8 {
+                return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
+            }
+            let rtype: u16 = read_u16_le(req, req_off +% 5u16);
+            if is_group && rtype != UUID_PRIMARY_SERVICE && rtype != UUID_SECONDARY_SERVICE {
+                return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
+            }
+            let hdr_sz: u8 = if is_group { 4u8 } else { 2u8 };
+            let mut rec_len: u8 = 0u8;
+            let mut pos: u8 = 2u8;
+            let mut i: u8 = 0u8;
+            while i < db_count {
+                let a_uuid: u16 = db[i as u16].type_uuid;
+                let a_h: u16 = db[i as u16].handle;
+                if a_uuid == rtype && a_h >= h1 && a_h <= h2 {
+                    let a_vlen: u8 = db[i as u16].val_len;
+                    let a_voff: u16 = db[i as u16].val_off;
+                    let this_len_u16: u16 = (hdr_sz as u16) +% (a_vlen as u16);
+                    if this_len_u16 > 255u16 {
                         break;
                     }
-                    k = k +% 1u8;
-                }
-                if eq {
-                    let next_pos: u16 = (pos as u16) +% 4u16;
-                    if next_pos > (out_max as u16) || next_pos > (mtu as u16) {
+                    let this_len: u8 = this_len_u16 as u8;
+                    if rec_len == 0u8 {
+                        rec_len = this_len;
+                    } else if this_len != rec_len {
                         break;
                     }
-                    let end_g: u16 = if rtype == UUID_PRIMARY_SERVICE || rtype == UUID_SECONDARY_SERVICE {
-                        group_end(db, db_count, i)
-                    } else {
-                        a_h
-                    };
+                    if ((pos as u16) +% (rec_len as u16)) > (lim as u16) {
+                        break;
+                    }
                     write_u16_le(out, pos as u16, a_h);
-                    write_u16_le(out, (pos +% 2u8) as u16, end_g);
+                    if is_group {
+                        write_u16_le(out, (pos +% 2u8) as u16, group_end(db, db_count, i));
+                    }
+                    copy_store_to_out(out, (pos +% hdr_sz) as u16, store, a_voff, a_vlen);
+                    pos = pos +% rec_len;
+                }
+                i = i +% 1u8;
+            }
+            if pos == 2u8 {
+                return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
+            }
+            out[0] = if is_group { ATT_OP_READ_BY_GROUP_TYPE_RSP } else { ATT_OP_READ_BY_TYPE_RSP };
+            out[1] = rec_len;
+            pos
+        }
+        ATT_OP_FIND_INFO_REQ => {
+            if req_len != 5u8 {
+                return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
+            }
+            if h1 == 0u16 || h1 > h2 {
+                return err_rsp(out, op, h1, ATT_ERR_INVALID_HANDLE);
+            }
+            let mut pos: u8 = 2u8;
+            let mut i: u8 = 0u8;
+            while i < db_count {
+                let a_h: u16 = db[i as u16].handle;
+                if a_h >= h1 && a_h <= h2 {
+                    if ((pos as u16) +% 4u16) > (lim as u16) {
+                        break;
+                    }
+                    write_u16_le(out, pos as u16, a_h);
+                    write_u16_le(out, (pos +% 2u8) as u16, db[i as u16].type_uuid);
                     pos = pos +% 4u8;
                 }
+                i = i +% 1u8;
             }
-            i = i +% 1u8;
+            if pos == 2u8 {
+                return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
+            }
+            out[0] = ATT_OP_FIND_INFO_RSP;
+            out[1] = 0x01u8; // UUID16 format
+            pos
         }
-        if pos == 1u8 {
-            return err_rsp(out, op, start_h, ATT_ERR_ATTRIBUTE_NOT_FOUND);
+        ATT_OP_FIND_BY_TYPE_REQ => {
+            if req_len < 7u8 {
+                return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
+            }
+            if h1 == 0u16 || h1 > h2 {
+                return err_rsp(out, op, h1, ATT_ERR_INVALID_HANDLE);
+            }
+            let rtype: u16 = read_u16_le(req, req_off +% 5u16);
+            let val_len: u8 = req_len -% 7u8;
+            let mut pos: u8 = 1u8;
+            let mut i: u8 = 0u8;
+            while i < db_count {
+                let a_h: u16 = db[i as u16].handle;
+                if db[i as u16].type_uuid == rtype
+                    && a_h >= h1
+                    && a_h <= h2
+                    && db[i as u16].val_len == val_len
+                {
+                    let a_voff: u16 = db[i as u16].val_off;
+                    let mut eq: bool = true;
+                    let mut k: u8 = 0u8;
+                    while k < val_len {
+                        if store[a_voff +% (k as u16)] != req[req_off +% 7u16 +% (k as u16)] {
+                            eq = false;
+                            break;
+                        }
+                        k = k +% 1u8;
+                    }
+                    if eq {
+                        if ((pos as u16) +% 4u16) > (lim as u16) {
+                            break;
+                        }
+                        let end_g: u16 = if rtype == UUID_PRIMARY_SERVICE || rtype == UUID_SECONDARY_SERVICE {
+                            group_end(db, db_count, i)
+                        } else {
+                            a_h
+                        };
+                        write_u16_le(out, pos as u16, a_h);
+                        write_u16_le(out, (pos +% 2u8) as u16, end_g);
+                        pos = pos +% 4u8;
+                    }
+                }
+                i = i +% 1u8;
+            }
+            if pos == 1u8 {
+                return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
+            }
+            out[0] = ATT_OP_FIND_BY_TYPE_RSP;
+            pos
         }
-        out[0] = ATT_OP_FIND_BY_TYPE_RSP;
-        return pos;
-    }
-
-    if op == ATT_OP_READ_REQ {
-        if req_len != 3u8 {
-            return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
+        ATT_OP_READ_REQ | ATT_OP_READ_BLOB_REQ => {
+            let is_blob: bool = op == ATT_OP_READ_BLOB_REQ;
+            let expect_len: u8 = if is_blob { 5u8 } else { 3u8 };
+            if req_len != expect_len {
+                return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
+            }
+            let offset: u16 = if is_blob { h2 } else { 0u16 };
+            let idx: u8 = find_attr_idx(db, db_count, h1);
+            if idx == 0xFFu8 {
+                return err_rsp(out, op, h1, ATT_ERR_INVALID_HANDLE);
+            }
+            if (db[idx as u16].flags & BLE_ATTR_ENCRYPTED) != 0u8 && !encrypted {
+                return err_rsp(out, op, h1, ATT_ERR_INSUFFICIENT_ENCRYPTION);
+            }
+            let vlen: u8 = db[idx as u16].val_len;
+            if offset > (vlen as u16) {
+                return err_rsp(out, op, h1, ATT_ERR_INVALID_OFFSET);
+            }
+            out[0] = if is_blob { ATT_OP_READ_BLOB_RSP } else { ATT_OP_READ_RSP };
+            let cap: u8 = lim -% 1u8;
+            let avail: u8 = vlen -% (offset as u8);
+            let n: u8 = if avail < cap { avail } else { cap };
+            copy_store_to_out(out, 1u16, store, db[idx as u16].val_off +% offset, n);
+            1u8 +% n
         }
-        let handle: u16 = read_u16_le(req, req_off +% 1u16);
-        let idx: u8 = find_attr_idx(db, db_count, handle);
-        if idx == 0xFFu8 {
-            return err_rsp(out, op, handle, ATT_ERR_INVALID_HANDLE);
-        }
-        if (db[idx as u16].flags & BLE_ATTR_ENCRYPTED) != 0u8 && !encrypted {
-            return err_rsp(out, op, handle, ATT_ERR_INSUFFICIENT_ENCRYPTION);
-        }
-        out[0] = ATT_OP_READ_RSP;
-        let mut cap: u8 = out_max -% 1u8;
-        if (mtu -% 1u8) < cap {
-            cap = mtu -% 1u8;
-        }
-        let vlen: u8 = db[idx as u16].val_len;
-        let voff: u16 = db[idx as u16].val_off;
-        let n: u8 = if vlen < cap { vlen } else { cap };
-        let mut k: u8 = 0u8;
-        while k < n {
-            out[(1u8 +% k) as u16] = store[voff +% (k as u16)];
-            k = k +% 1u8;
-        }
-        return 1u8 +% n;
-    }
-
-    if op == ATT_OP_READ_BLOB_REQ {
-        if req_len != 5u8 {
-            return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
-        }
-        let handle: u16 = read_u16_le(req, req_off +% 1u16);
-        let offset: u16 = read_u16_le(req, req_off +% 3u16);
-        let idx: u8 = find_attr_idx(db, db_count, handle);
-        if idx == 0xFFu8 {
-            return err_rsp(out, op, handle, ATT_ERR_INVALID_HANDLE);
-        }
-        if (db[idx as u16].flags & BLE_ATTR_ENCRYPTED) != 0u8 && !encrypted {
-            return err_rsp(out, op, handle, ATT_ERR_INSUFFICIENT_ENCRYPTION);
-        }
-        let vlen: u8 = db[idx as u16].val_len;
-        if offset > (vlen as u16) {
-            return err_rsp(out, op, handle, ATT_ERR_INVALID_OFFSET);
-        }
-        out[0] = ATT_OP_READ_BLOB_RSP;
-        let mut cap: u8 = out_max -% 1u8;
-        if (mtu -% 1u8) < cap {
-            cap = mtu -% 1u8;
-        }
-        let avail: u8 = vlen -% (offset as u8);
-        let n: u8 = if avail < cap { avail } else { cap };
-        let voff: u16 = db[idx as u16].val_off +% offset;
-        let mut k: u8 = 0u8;
-        while k < n {
-            out[(1u8 +% k) as u16] = store[voff +% (k as u16)];
-            k = k +% 1u8;
-        }
-        return 1u8 +% n;
-    }
-
-    if op == ATT_OP_WRITE_REQ {
-        if req_len < 3u8 {
-            return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
-        }
-        let handle: u16 = read_u16_le(req, req_off +% 1u16);
-        let err: u8 = do_write(
-            db, db_count, store, encrypted, handle, req, req_off +% 3u16, req_len -% 3u8,
-        );
-        if err != 0u8 {
-            return err_rsp(out, op, handle, err);
-        }
-        out[0] = ATT_OP_WRITE_RSP;
-        return 1u8;
-    }
-
-    if op == ATT_OP_WRITE_CMD {
-        if req_len >= 3u8 {
-            let handle: u16 = read_u16_le(req, req_off +% 1u16);
-            let _e: u8 = do_write(
-                db, db_count, store, encrypted, handle, req, req_off +% 3u16, req_len -% 3u8,
+        ATT_OP_WRITE_REQ => {
+            if req_len < 3u8 {
+                return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
+            }
+            let err: u8 = do_write(
+                db, db_count, store, encrypted, h1, req, req_off +% 3u16, req_len -% 3u8,
             );
+            if err != 0u8 {
+                return err_rsp(out, op, h1, err);
+            }
+            out[0] = ATT_OP_WRITE_RSP;
+            1u8
         }
-        return 0u8;
+        ATT_OP_WRITE_CMD => {
+            if req_len >= 3u8 {
+                let _e: u8 = do_write(
+                    db, db_count, store, encrypted, h1, req, req_off +% 3u16, req_len -% 3u8,
+                );
+            }
+            0u8
+        }
+        _ => err_rsp(out, op, 0u16, ATT_ERR_REQUEST_NOT_SUPPORTED),
     }
-
-    err_rsp(out, op, 0u16, ATT_ERR_REQUEST_NOT_SUPPORTED)
 }
