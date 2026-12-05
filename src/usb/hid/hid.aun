@@ -13,13 +13,15 @@ use timer3::*;
 use usb::*;
 use usb_host::*;
 
-pub const HID_EV_NONE: u8 = 0u8;
-pub const HID_EV_DISCONNECTED: u8 = 1u8;
-pub const HID_EV_DETECTED: u8 = 2u8;
-pub const HID_EV_REPORT: u8 = 3u8;
+pub enum HidEventKind : u8 {
+    None = 0,
+    Disconnected = 1,
+    Detected = 2,
+    Report = 3,
+}
 
 pub struct HidEvent {
-    kind: u8,
+    kind: HidEventKind,
     hub: u8,
     size: u16,
 }
@@ -99,10 +101,8 @@ static mut HID_USAGES: [u32; 12] in XData = [0u32; 12];
 static mut HID_EMPTY: [u8; 1] in XData = [0u8; 1];
 
 fn clear_usages() {
-    let mut i: u16 = 0u16;
-    while i < 12u16 {
+    for i in 0u16..12u16 {
         HID_USAGES[i] = 0u32;
-        i = i +% 1u16;
     }
 }
 
@@ -157,15 +157,18 @@ pub fn hid_parse_report_desc(info: &mut HidInfo, data: &[u8], size: u16) {
                 } else if HID_USAGES[0] == 0xFF00_0020u32 && report_size == 6u8 {
                     info.dev_type = HID_TYPE_PS4;
                 } else if report_size == 1u8 {
-                    let mut b: u8 = 0u8;
-                    while b < report_count && button_index < 13u8 {
+                    for b in 0u8..report_count {
+                        if button_index >= 13u8 {
+                            break;
+                        }
                         info.button[button_index as u16] = info.report_size +% (b as u16);
                         button_index = button_index +% 1u8;
-                        b = b +% 1u8;
                     }
                 } else {
-                    let mut a: u8 = 0u8;
-                    while a < report_count && analog_index < 6u8 {
+                    for a in 0u8..report_count {
+                        if analog_index >= 6u8 {
+                            break;
+                        }
                         let u: u32 = if a < 12u8 { HID_USAGES[a as u16] } else { 0u32 };
                         if u == 0x0001_0030u32 {
                             analog_index = 0u8;
@@ -186,7 +189,6 @@ pub fn hid_parse_report_desc(info: &mut HidInfo, data: &[u8], size: u16) {
                         while analog_index < 6u8 && info.axis[analog_index as u16] != 0xFFFFu16 {
                             analog_index = analog_index +% 1u8;
                         }
-                        a = a +% 1u8;
                     }
                 }
                 usage_index = 0u8;
@@ -461,14 +463,14 @@ pub fn hid_init(flags: u8) {
 
 pub fn hid_poll_event(out_ev: &mut HidEvent) -> bool {
     let mut uev: UsbHostEvent = UsbHostEvent {
-        kind: USB_HOST_EV_NONE,
+        kind: UsbHostEventKind::None,
         hub: 0u8,
         arg: 0u8,
         size: 0u16,
     };
     if usb_host_poll_event(&mut uev) {
         let h: u8 = uev.hub;
-        if uev.kind == USB_HOST_EV_DISCONNECTED {
+        if uev.kind == UsbHostEventKind::Disconnected {
             if h == 0u8 {
                 HID_INFO_0.hid_state = HID_STATE_DISCONNECTED;
                 HID_INFO_0.report_size = 0u16;
@@ -476,12 +478,12 @@ pub fn hid_poll_event(out_ev: &mut HidEvent) -> bool {
                 HID_INFO_1.hid_state = HID_STATE_DISCONNECTED;
                 HID_INFO_1.report_size = 0u16;
             }
-            out_ev.kind = HID_EV_DISCONNECTED;
+            out_ev.kind = HidEventKind::Disconnected;
             out_ev.hub = h;
             out_ev.size = 0u16;
             return true;
         }
-        if uev.kind == USB_HOST_EV_DEVICE_DESC {
+        if uev.kind == UsbHostEventKind::DeviceDesc {
             if h == 0u8 {
                 handle_device_desc_inner(&mut HID_INFO_0, &mut USB_INFO_0);
             } else {
@@ -489,42 +491,42 @@ pub fn hid_poll_event(out_ev: &mut HidEvent) -> bool {
             }
             return false;
         }
-        if uev.kind == USB_HOST_EV_CONFIG_DESC {
+        if uev.kind == UsbHostEventKind::ConfigDesc {
             let detected: bool = if h == 0u8 {
                 handle_config_desc_inner(0u8, &mut HID_INFO_0, &mut USB_INFO_0, uev.size)
             } else {
                 handle_config_desc_inner(1u8, &mut HID_INFO_1, &mut USB_INFO_1, uev.size)
             };
             if detected {
-                out_ev.kind = HID_EV_DETECTED;
+                out_ev.kind = HidEventKind::Detected;
                 out_ev.hub = h;
                 out_ev.size = 0u16;
                 return true;
             }
             return false;
         }
-        if uev.kind == USB_HOST_EV_HID_REPORT_DESC {
+        if uev.kind == UsbHostEventKind::HidReportDesc {
             let detected: bool = if h == 0u8 {
                 handle_hid_report_desc_inner(&mut HID_INFO_0, &mut USB_INFO_0)
             } else {
                 handle_hid_report_desc_inner(&mut HID_INFO_1, &mut USB_INFO_1)
             };
             if detected {
-                out_ev.kind = HID_EV_DETECTED;
+                out_ev.kind = HidEventKind::Detected;
                 out_ev.hub = h;
                 out_ev.size = 0u16;
                 return true;
             }
             return false;
         }
-        if uev.kind == USB_HOST_EV_IN_DATA || uev.kind == USB_HOST_EV_HID_REPORT {
+        if uev.kind == UsbHostEventKind::InData || uev.kind == UsbHostEventKind::HidReport {
             let deliver: bool = if h == 0u8 {
                 handle_report_inner(0u8, &HID_INFO_0, &mut USB_INFO_0, uev.size)
             } else {
                 handle_report_inner(1u8, &HID_INFO_1, &mut USB_INFO_1, uev.size)
             };
             if deliver {
-                out_ev.kind = HID_EV_REPORT;
+                out_ev.kind = HidEventKind::Report;
                 out_ev.hub = h;
                 out_ev.size = uev.size;
                 return true;

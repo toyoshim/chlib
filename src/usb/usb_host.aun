@@ -10,17 +10,19 @@ pub const USE_HUB0: u8 = 0x01u8;
 pub const USE_HUB1: u8 = 0x02u8;
 
 // USB Host poll events delivered to upper layers (HID / BLE)
-pub const USB_HOST_EV_NONE: u8 = 0u8;
-pub const USB_HOST_EV_DISCONNECTED: u8 = 1u8;
-pub const USB_HOST_EV_DEVICE_DESC: u8 = 2u8;
-pub const USB_HOST_EV_STRING_DESC: u8 = 3u8;
-pub const USB_HOST_EV_CONFIG_DESC: u8 = 4u8;
-pub const USB_HOST_EV_HID_REPORT_DESC: u8 = 5u8;
-pub const USB_HOST_EV_IN_DATA: u8 = 6u8;
-pub const USB_HOST_EV_HID_REPORT: u8 = 7u8;
+pub enum UsbHostEventKind : u8 {
+    None = 0,
+    Disconnected = 1,
+    DeviceDesc = 2,
+    StringDesc = 3,
+    ConfigDesc = 4,
+    HidReportDesc = 5,
+    InData = 6,
+    HidReport = 7,
+}
 
 pub struct UsbHostEvent {
-    kind: u8,
+    kind: UsbHostEventKind,
     hub: u8,
     arg: u8,
     size: u16,
@@ -125,12 +127,12 @@ static mut CUR_PORT_IDX: u8 in Data = 1u8;
 static mut STR_INDICES: [u8; 3] in XData = [0u8, 0u8, 0u8];
 
 // Pending event produced by FSM step
-static mut PENDING_EV_KIND: u8 in Data = USB_HOST_EV_NONE;
+static mut PENDING_EV_KIND: UsbHostEventKind in Data = UsbHostEventKind::None;
 static mut PENDING_EV_HUB: u8 in Data = 0u8;
 static mut PENDING_EV_ARG: u8 in Data = 0u8;
 static mut PENDING_EV_SIZE: u16 in XData = 0u16;
 
-fn emit_event(kind: u8, hub: u8, arg: u8, size: u16) {
+fn emit_event(kind: UsbHostEventKind, hub: u8, arg: u8, size: u16) {
     PENDING_EV_KIND = kind;
     PENDING_EV_HUB = hub;
     PENDING_EV_ARG = arg;
@@ -203,14 +205,12 @@ fn host_transact_cont(hub: u8, tog: u8) {
     let pid: u8 = TX_EP_PID >> 4u8;
     if pid != USB_PID_IN {
         let n: u16 = if TX_SIZE < 64u16 { TX_SIZE } else { 64u16 };
-        let mut i: u16 = 0u16;
-        while i < n {
+        for i in 0u16..n {
             UH_TX_BUF[i] = if TX_BUF_IS_SETUP {
                 UH_SETUP_PKT[TX_BUF_OFF +% i]
             } else {
                 UH_BUF[TX_BUF_OFF +% i]
             };
-            i = i +% 1u16;
         }
         TX_BUF_OFF = TX_BUF_OFF +% n;
         TX_SIZE = TX_SIZE -% n;
@@ -300,7 +300,7 @@ fn step_hub(hub: u8) -> bool {
             UH_EP_PID = 0u8;
             USB_CTRL = B_UC_HOST_MODE | B_UC_INT_BUSY | B_UC_DMA_EN;
             unlock_tx(hub);
-            emit_event(USB_HOST_EV_DISCONNECTED, hub, 0u8, 0u16);
+            emit_event(UsbHostEventKind::Disconnected, hub, 0u8, 0u16);
             return false;
         }
     }
@@ -429,7 +429,7 @@ fn step_hub(hub: u8) -> bool {
             CUR_HUB_DESC_LEN = 8u16;
             HID_INTF_NO[h] = 0xFFu8;
             delay_us_state(hub, 1000u16, ST_GET_STRING_DESC);
-            emit_event(USB_HOST_EV_DEVICE_DESC, hub, 0u8, 18u16);
+            emit_event(UsbHostEventKind::DeviceDesc, hub, 0u8, 18u16);
             return false;
         }
         ST_GET_STRING_DESC => {
@@ -473,7 +473,7 @@ fn step_hub(hub: u8) -> bool {
             } else {
                 delay_us_state(hub, 1000u16, ST_GET_CONFIG_DESC);
             }
-            emit_event(USB_HOST_EV_STRING_DESC, hub, sidx, got_len);
+            emit_event(UsbHostEventKind::StringDesc, hub, sidx, got_len);
             return false;
         }
         ST_GET_CONFIG_DESC => {
@@ -495,7 +495,7 @@ fn step_hub(hub: u8) -> bool {
                 return false;
             }
             HUB_ST[h] = ST_CONFIG_PARSE_CONT;
-            emit_event(USB_HOST_EV_CONFIG_DESC, hub, 0u8, total_len);
+            emit_event(UsbHostEventKind::ConfigDesc, hub, 0u8, total_len);
             return false;
         }
         ST_CONFIG_PARSE_CONT => {
@@ -503,10 +503,8 @@ fn step_hub(hub: u8) -> bool {
             CUR_CFG_VAL = UH_BUF[5];
             NO_REMOTE_WAKEUP[h] = (UH_BUF[7] & 0x20u8) == 0u8;
 
-            let mut ep_idx: u8 = 1u8;
-            while ep_idx < 16u8 {
+            for ep_idx in 1u8..16u8 {
                 EP_MAX_PKT[ep_slot(hub, ep_idx)] = 0u16;
-                ep_idx = ep_idx +% 1u8;
             }
 
             let mut selected: bool = false;
@@ -564,10 +562,8 @@ fn step_hub(hub: u8) -> bool {
             return false;
         }
         ST_SET_CONFIG_DONE => {
-            let mut i: u8 = 0u8;
-            while i < 16u8 {
+            for i in 0u8..16u8 {
                 BULK_OUT_TOG[ep_slot(hub, i)] = 0u8;
-                i = i +% 1u8;
             }
             delay_us_state(hub, 1000u16, ST_SET_FEATURE);
             return false;
@@ -618,7 +614,7 @@ fn step_hub(hub: u8) -> bool {
         ST_GET_HID_REPORT_DESC_RECV => {
             unlock_tx(hub);
             delay_ms_state(hub, 5u16, ST_READY);
-            emit_event(USB_HOST_EV_HID_REPORT_DESC, hub, 0u8, CUR_HID_RPT_LEN);
+            emit_event(UsbHostEventKind::HidReportDesc, hub, 0u8, CUR_HID_RPT_LEN);
             return false;
         }
         ST_HID_SET_PROTOCOL => {
@@ -720,7 +716,7 @@ fn step_hub(hub: u8) -> bool {
             DO_NOT_RETRY[h] = false;
             unlock_tx(hub);
             delay_us_state(hub, 250u16, ST_READY);
-            emit_event(USB_HOST_EV_IN_DATA, hub, ep, got);
+            emit_event(UsbHostEventKind::InData, hub, ep, got);
             return false;
         }
         ST_OUT_DONE => {
@@ -736,7 +732,7 @@ fn step_hub(hub: u8) -> bool {
             unlock_tx(hub);
             delay_us_state(hub, 250u16, ST_READY);
             if ok {
-                emit_event(USB_HOST_EV_HID_REPORT, hub, ep, got);
+                emit_event(UsbHostEventKind::HidReport, hub, ep, got);
             }
             return false;
         }
@@ -763,10 +759,8 @@ fn step_hub(hub: u8) -> bool {
             let token: u8 = USB_INT_ST & MASK_UIS_HRES;
             let rx_len: u16 = USB_RX_LEN as u16;
             if pid == USB_PID_IN && token != USB_PID_NAK && token != USB_PID_STALL {
-                let mut i: u16 = 0u16;
-                while i < rx_len {
+                for i in 0u16..rx_len {
                     UH_BUF[TX_BUF_OFF +% i] = UH_RX_BUF[i];
-                    i = i +% 1u16;
                 }
                 TX_BUF_OFF = TX_BUF_OFF +% rx_len;
                 TX_SIZE = TX_SIZE -% rx_len;
@@ -866,7 +860,7 @@ fn step_hub(hub: u8) -> bool {
 pub fn usb_host_init(flags: u8) {
     UH_FLAGS = flags;
     TX_LOCK = 0xFFu8;
-    PENDING_EV_KIND = USB_HOST_EV_NONE;
+    PENDING_EV_KIND = UsbHostEventKind::None;
 
     IE_USB = false;
     USB_CTRL = B_UC_HOST_MODE;
@@ -921,22 +915,22 @@ pub fn usb_host_set_hid_interface(hub: u8, intf_no: u8) {
 }
 
 pub fn usb_host_poll_event(ev: &mut UsbHostEvent) -> bool {
-    if PENDING_EV_KIND == USB_HOST_EV_NONE {
+    if PENDING_EV_KIND == UsbHostEventKind::None {
         if (UH_FLAGS & USE_HUB0) != 0u8 {
             while step_hub(0u8) {}
         }
-        if PENDING_EV_KIND == USB_HOST_EV_NONE && (UH_FLAGS & USE_HUB1) != 0u8 {
+        if PENDING_EV_KIND == UsbHostEventKind::None && (UH_FLAGS & USE_HUB1) != 0u8 {
             while step_hub(1u8) {}
         }
     }
-    if PENDING_EV_KIND == USB_HOST_EV_NONE {
+    if PENDING_EV_KIND == UsbHostEventKind::None {
         return false;
     }
     ev.kind = PENDING_EV_KIND;
     ev.hub = PENDING_EV_HUB;
     ev.arg = PENDING_EV_ARG;
     ev.size = PENDING_EV_SIZE;
-    PENDING_EV_KIND = USB_HOST_EV_NONE;
+    PENDING_EV_KIND = UsbHostEventKind::None;
     true
 }
 
@@ -956,10 +950,8 @@ pub fn usb_host_setup(hub: u8, req: &UsbSetupReq, data: &[u8]) -> bool {
     }
     let dir_in: bool = (req.req_type & USB_REQ_DIR_MASK) == USB_REQ_DIR_IN;
     if !dir_in {
-        let mut i: u16 = 0u16;
-        while i < req.length {
+        for i in 0u16..req.length {
             UH_BUF[i] = data[i];
-            i = i +% 1u16;
         }
     }
     fill_setup(req.req_type, req.request, req.value, req.index, req.length);

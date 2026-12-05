@@ -24,11 +24,13 @@ pub const SMP_AUTH_MITM: u8 = 0x04u8;
 pub const SMP_AUTH_SC: u8 = 0x08u8;
 
 // Session states
-pub const SMP_STATE_IDLE: u8 = 0u8;
-pub const SMP_STATE_AWAITING_CONFIRM: u8 = 1u8;
-pub const SMP_STATE_AWAITING_RANDOM: u8 = 2u8;
-pub const SMP_STATE_STK_READY: u8 = 3u8;
-pub const SMP_STATE_FAILED: u8 = 4u8;
+pub enum SmpState : u8 {
+    Idle = 0,
+    AwaitingConfirm = 1,
+    AwaitingRandom = 2,
+    StkReady = 3,
+    Failed = 4,
+}
 
 // Pairing Failed reasons
 const SMP_PF_CONFIRM_VALUE_FAILED: u8 = 0x04u8;
@@ -45,7 +47,7 @@ const SMP_KD_ENC_KEY: u8 = 0x01u8;
 const RANDOM_COUNTER_STRIDE: u8 = 0x37u8;
 
 pub struct SmpSession {
-    smp_state: u8,
+    smp_state: SmpState,
     iat: u8,
     rat: u8,
     ia: [u8; 6],
@@ -82,10 +84,8 @@ fn ensure_tk_keys(s: &SmpSession) {
     if TK_KEYS_READY {
         return;
     }
-    let mut i: u16 = 0u16;
-    while i < 16u16 {
+    for i in 0u16..16u16 {
         SMP_TMP_TK[i] = 0u8;
-        i = i +% 1u16;
     }
     if !s.jw_mode {
         SMP_TMP_TK[15] = (s.passkey & 0xFFu32) as u8;
@@ -110,11 +110,9 @@ fn random_fill(buf: &mut [u8], len: u8) {
 
 fn smp_c1(s: &SmpSession, r_msb: &[u8]) {
     // p1 = pres(7) || preq(7) || rat(1) || iat(1), XORed with r_msb
-    let mut i: u16 = 0u16;
-    while i < 7u16 {
+    for i in 0u16..7u16 {
         SMP_TMP_BLK[i] = s.pres[i] ^ r_msb[i];
         SMP_TMP_BLK[7u16 +% i] = s.preq[i] ^ r_msb[7u16 +% i];
-        i = i +% 1u16;
     }
     SMP_TMP_BLK[14] = s.rat ^ r_msb[14];
     SMP_TMP_BLK[15] = s.iat ^ r_msb[15];
@@ -122,27 +120,21 @@ fn smp_c1(s: &SmpSession, r_msb: &[u8]) {
     aes128_encrypt_block(&TK_ROUND_KEYS, &SMP_TMP_BLK, &mut SMP_TMP_OUT);
 
     // p2 = padding(4) || ia(6) || ra(6)
-    let mut j: u16 = 0u16;
-    while j < 4u16 {
+    for j in 0u16..4u16 {
         SMP_TMP_BLK[j] = SMP_TMP_OUT[j];
-        j = j +% 1u16;
     }
-    let mut k: u16 = 0u16;
-    while k < 6u16 {
+    for k in 0u16..6u16 {
         SMP_TMP_BLK[4u16 +% k] = SMP_TMP_OUT[4u16 +% k] ^ s.ia[k];
         SMP_TMP_BLK[10u16 +% k] = SMP_TMP_OUT[10u16 +% k] ^ s.ra[k];
-        k = k +% 1u16;
     }
 
     aes128_encrypt_block(&TK_ROUND_KEYS, &SMP_TMP_BLK, &mut SMP_TMP_OUT);
 }
 
 fn smp_s1(r1_msb: &[u8], r2_msb: &[u8], out_msb: &mut [u8]) {
-    let mut i: u16 = 0u16;
-    while i < 8u16 {
+    for i in 0u16..8u16 {
         SMP_TMP_BLK[i] = r1_msb[8u16 +% i];
         SMP_TMP_BLK[8u16 +% i] = r2_msb[8u16 +% i];
-        i = i +% 1u16;
     }
     aes128_encrypt_block(&TK_ROUND_KEYS, &SMP_TMP_BLK, out_msb);
 }
@@ -169,7 +161,7 @@ impl SmpSession {
         own_addr_type: u8,
         passkey: u32,
     ) {
-        self.smp_state = SMP_STATE_IDLE;
+        self.smp_state = SmpState::Idle;
         self.iat = peer_addr_type & 1u8;
         self.rat = own_addr_type & 1u8;
         copy_rev(&mut self.ia, peer_addr_wire, 6u8);
@@ -244,11 +236,11 @@ impl SmpSession {
                 self.jw_mode = !(both_mitm && peer_can_input && out[1] == SMP_IO_DISPLAY_ONLY);
 
                 copy_rev(&mut self.pres, out, 7u8);
-                self.smp_state = SMP_STATE_AWAITING_CONFIRM;
+                self.smp_state = SmpState::AwaitingConfirm;
                 7u8
             }
             SMP_OP_PAIRING_CONFIRM => {
-                if pdu_len != 17u8 || out_max < 17u8 || self.smp_state != SMP_STATE_AWAITING_CONFIRM {
+                if pdu_len != 17u8 || out_max < 17u8 || self.smp_state != SmpState::AwaitingConfirm {
                     return smp_fail(out, SMP_PF_UNSPECIFIED);
                 }
                 copy_rev(&mut self.mconfirm, &pdu[1u16..], 16u8);
@@ -257,29 +249,29 @@ impl SmpSession {
                 smp_c1(self, &self.srand);
                 out[0] = SMP_OP_PAIRING_CONFIRM;
                 copy_rev(&mut out[1u16..], &SMP_TMP_OUT, 16u8);
-                self.smp_state = SMP_STATE_AWAITING_RANDOM;
+                self.smp_state = SmpState::AwaitingRandom;
                 17u8
             }
             SMP_OP_PAIRING_RANDOM => {
-                if pdu_len != 17u8 || out_max < 17u8 || self.smp_state != SMP_STATE_AWAITING_RANDOM {
+                if pdu_len != 17u8 || out_max < 17u8 || self.smp_state != SmpState::AwaitingRandom {
                     return smp_fail(out, SMP_PF_UNSPECIFIED);
                 }
                 copy_rev(&mut self.mrand, &pdu[1u16..], 16u8);
                 smp_c1(self, &self.mrand);
                 for k in 0u8..16u8 {
                     if SMP_TMP_OUT[k as u16] != self.mconfirm[k as u16] {
-                        self.smp_state = SMP_STATE_FAILED;
+                        self.smp_state = SmpState::Failed;
                         return smp_fail(out, SMP_PF_CONFIRM_VALUE_FAILED);
                     }
                 }
                 smp_s1(&self.srand, &self.mrand, &mut self.stk);
                 out[0] = SMP_OP_PAIRING_RANDOM;
                 copy_rev(&mut out[1u16..], &self.srand, 16u8);
-                self.smp_state = SMP_STATE_STK_READY;
+                self.smp_state = SmpState::StkReady;
                 17u8
             }
             SMP_OP_PAIRING_FAILED => {
-                self.smp_state = SMP_STATE_FAILED;
+                self.smp_state = SmpState::Failed;
                 0u8
             }
             SMP_OP_ENCRYPTION_INFO

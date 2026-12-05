@@ -75,31 +75,23 @@ pub fn main() {
     ch559_initialize();
     serial_println("HID Example");
 
-    let mut i: u8 = 0u8;
-    while i < 18u8 {
+    for i in 0u8..18u8 {
         TMP_DEV[i as u16] = HID_DEV_DESC[i as u16];
-        i = i +% 1u8;
     }
     usb_device_set_device_desc(&TMP_DEV);
 
-    let mut j: u8 = 0u8;
-    while j < 41u8 {
+    for j in 0u8..41u8 {
         TMP_CFG[j as u16] = HID_CFG_DESC[j as u16];
-        j = j +% 1u8;
     }
     usb_device_set_config_desc(&TMP_CFG);
 
-    let mut k: u8 = 0u8;
-    while k < 10u8 {
+    for k in 0u8..10u8 {
         TMP_QUAL[k as u16] = HID_QUAL_DESC[k as u16];
-        k = k +% 1u8;
     }
     usb_device_set_qualifier_desc(&TMP_QUAL);
 
-    let mut m: u8 = 0u8;
-    while m < 101u8 {
+    for m in 0u8..101u8 {
         TMP_RPT[m as u16] = HID_RPT_DESC[m as u16];
-        m = m +% 1u8;
     }
     usb_device_set_hid_report_desc(&TMP_RPT);
     usb_device_set_string_desc(2u8, "6B controller");

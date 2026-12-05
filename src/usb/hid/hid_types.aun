@@ -103,3 +103,22 @@ pub fn hid_info_clear_fields(info: &mut HidInfo) {
 pub fn usb_info_clear(info: &mut UsbInfo) {
     info.clear();
 }
+
+#[test]
+fn test_hid_and_usb_info_clear() {
+    let mut hi: HidInfo = HidInfo { .. };
+    hi.report_size = 64u16;
+    hi.report_id = 3u8;
+    hi.axis[0] = 16u16;
+    hi.hat = 8u16;
+    hi.button[0] = 0u16;
+    hi.clear_fields();
+    assert!(hi.report_size == 0u16 && hi.report_id == 0u8);
+    assert!(hi.axis[0] == 0xFFFFu16 && hi.hat == 0xFFFFu16 && hi.button[0] == 0xFFFFu16);
+
+    let mut ui: UsbInfo = UsbInfo { .. };
+    ui.vid = 0x1234u16;
+    ui.ep_in = 0x81u8;
+    ui.clear();
+    assert!(ui.vid == 0u16 && ui.ep_in == 0u8);
+}

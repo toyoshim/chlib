@@ -54,13 +54,11 @@ pub fn main() {
     dump16_const("expect: ", &AES_EXPECTED[..]);
 
     let mut ok: bool = true;
-    let mut i: u16 = 0u16;
-    while i < 16u16 {
+    for i in 0u16..16u16 {
         if CIPHERTEXT[i] != AES_EXPECTED[i] {
             ok = false;
             break;
         }
-        i = i +% 1u16;
     }
     if ok {
         serial_println("PASS");

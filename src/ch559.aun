@@ -26,10 +26,8 @@ pub fn run_bootloader() {
 }
 
 fn print_str_ln(s: &const [u8]) {
-    let mut i: u16 = 0u16;
-    while i < s.len() as u16 {
+    for i in 0u16..s.len() as u16 {
         ch559_putchar(s[i]);
-        i = i +% 1u16;
     }
     ch559_putchar(b'\r');
     ch559_putchar(b'\n');

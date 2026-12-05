@@ -16,7 +16,7 @@ pub enum Level : u8 {
 }
 
 #[specialize(port, bit)]
-pub fn pin_mode(port: u8, bit: u8, mode: PinMode) {
+pub fn pin_mode(port: u8 in 0..=4, bit: u8 in 0..=7, mode: PinMode) {
     let mask: u8 = 1u8 << bit;
     let inv: u8 = mask ^ 0xFFu8;
     if mode == PinMode::InputPullup {
@@ -60,7 +60,7 @@ pub fn pin_mode(port: u8, bit: u8, mode: PinMode) {
 }
 
 #[specialize(port, bit)]
-pub fn digital_write(port: u8, bit: u8, value: Level) {
+pub fn digital_write(port: u8 in 0..=4, bit: u8 in 0..=7, value: Level) {
     let mask: u8 = 1u8 << bit;
     if value == Level::High {
         match port {
@@ -85,7 +85,7 @@ pub fn digital_write(port: u8, bit: u8, value: Level) {
 }
 
 #[specialize(port, pin)]
-pub fn digital_read(port: u8, pin: u8) -> Level {
+pub fn digital_read(port: u8 in 0..=4, pin: u8 in 0..=7) -> Level {
     let v: u8 = match port {
         0u8 => P0,
         1u8 => P1,
@@ -101,7 +101,7 @@ pub fn digital_read(port: u8, pin: u8) -> Level {
     }
 }
 
-pub fn gpio_enable_opendrain(port: u8) {
+pub fn gpio_enable_opendrain(port: u8 in 0..=3) {
     PORT_CFG = PORT_CFG | (1u8 << port);
 }
 

@@ -129,10 +129,8 @@ pub fn hci_cmd_le_ltk_req_reply(out: &mut [u8], conn_handle: u16, ltk_wire: &[u8
     write_cmd_hdr(out, HCI_OPCODE_LE_LTK_REQ_REPLY, 18u8);
     out[3] = (conn_handle & 0xFFu16) as u8;
     out[4] = (conn_handle >> 8u16) as u8;
-    let mut i: u8 = 0u8;
-    while i < 16u8 {
+    for i in 0u8..16u8 {
         out[(5u8 +% i) as u16] = ltk_wire[i as u16];
-        i = i +% 1u8;
     }
     21u8
 }
@@ -156,4 +154,28 @@ pub fn hci_parse_cmd_complete(
     *opcode = (data[3] as u16) | ((data[4] as u16) << 8u16);
     *status = data[5];
     true
+}
+
+#[test]
+fn test_hci_cmd_builders_and_parse() {
+    let mut buf: [u8; 36] = [0u8; 36];
+    let n_rst: u8 = hci_cmd_reset(&mut buf);
+    assert!(n_rst == 3u8);
+    assert!(buf[0] == 0x03u8 && buf[1] == 0x0Cu8 && buf[2] == 0u8);
+
+    let n_en: u8 = hci_cmd_le_set_adv_enable(&mut buf, true);
+    assert!(n_en == 4u8);
+    assert!(buf[0] == 0x0Au8 && buf[1] == 0x20u8 && buf[2] == 1u8 && buf[3] == 1u8);
+
+    let adv: [u8; 3] = [0x02u8, 0x01u8, 0x06u8];
+    let n_adv: u8 = hci_cmd_le_set_adv_data(&mut buf, &adv, 3u8);
+    assert!(n_adv == 35u8);
+    assert!(buf[3] == 3u8 && buf[4] == 0x02u8 && buf[6] == 0x06u8 && buf[7] == 0u8);
+
+    let evt: [u8; 6] = [HCI_EVT_COMMAND_COMPLETE, 4u8, 1u8, 0x03u8, 0x0Cu8, 0x00u8];
+    let mut op: u16 = 0u16;
+    let mut st: u8 = 0xFFu8;
+    assert!(hci_parse_cmd_complete(&evt, 6u8, &mut op, &mut st));
+    assert!(op == HCI_OPCODE_RESET && st == 0x00u8);
+    assert!(!hci_parse_cmd_complete(&evt, 5u8, &mut op, &mut st));
 }

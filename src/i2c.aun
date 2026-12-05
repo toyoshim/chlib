@@ -150,8 +150,7 @@ fn i2c_int_gpio() {
     }
 
     let mut addr: u8 = 0u8;
-    let mut bit: u8 = 0u8;
-    while bit < 7u8 {
+    for bit in 0u8..7u8 {
         addr = addr << 1u8;
         if !wait_posedge() {
             return;
@@ -159,7 +158,6 @@ fn i2c_int_gpio() {
         if P1_0 {
             addr = addr | 1u8;
         }
-        bit = bit +% 1u8;
     }
     if !wait_posedge() {
         return;
@@ -221,14 +219,12 @@ fn i2c_int_gpio() {
             if ready {
                 sda_dir_out();
             }
-            let mut b: u8 = 0u8;
-            while b < 8u8 {
+            for b in 0u8..8u8 {
                 P1_0 = (data & 0x80u8) != 0u8;
                 data = data << 1u8;
                 if !wait_negedge() {
                     return;
                 }
-                b = b +% 1u8;
             }
             sda_dir_in();
             if !wait_posedge() {
@@ -284,8 +280,7 @@ fn i2c_int_gpio() {
                     }
                 }
             }
-            let mut b: u8 = 1u8;
-            while b < 8u8 {
+            for b in 1u8..8u8 {
                 data = data << 1u8;
                 if !wait_posedge() {
                     return;
@@ -293,7 +288,6 @@ fn i2c_int_gpio() {
                 if P1_0 {
                     data = data | 1u8;
                 }
-                b = b +% 1u8;
             }
             if !wait_negedge() {
                 return;
@@ -504,10 +498,8 @@ pub fn i2c_device_set_read_byte(val: u8) {
 pub fn i2c_device_set_read_buf(data: &[u8], len: u8) {
     let n: u8 = len as| u8 in 0..=16;
     critical {
-        let mut i: u8 = 0u8;
-        while i < n {
+        for i in 0u8..n {
             DEV_READ_BUF[i as u16] = data[i as u16];
-            i = i +% 1u8;
         }
         DEV_READ_LEN = n;
     }

@@ -336,3 +336,45 @@ pub fn att_dispatch(
         _ => err_rsp(out, op, 0u16, ATT_ERR_REQUEST_NOT_SUPPORTED),
     }
 }
+
+#[test]
+fn test_att_mtu_discovery_and_encrypted_rw() {
+    let db: [BleAttr; 2] = [
+        BleAttr {
+            handle: 0x0001u16,
+            type_uuid: UUID_PRIMARY_SERVICE,
+            val_off: 0u16,
+            val_len: 2u8,
+            flags: 0u8,
+        },
+        BleAttr {
+            handle: 0x0002u16,
+            type_uuid: 0x2A00u16,
+            val_off: 2u16,
+            val_len: 2u8,
+            flags: BLE_ATTR_WRITABLE | BLE_ATTR_ENCRYPTED,
+        },
+    ];
+    let mut store: [u8; 8] = [0x00u8, 0x18u8, 0x41u8, 0x42u8, 0u8, 0u8, 0u8, 0u8];
+    let mut out: [u8; 23] = [0u8; 23];
+
+    // Exchange MTU
+    let mtu_req: [u8; 3] = [ATT_OP_EXCHANGE_MTU_REQ, 64u8, 0u8];
+    let n_mtu: u8 = att_dispatch(&db, 2u8, &mut store, 23u8, false, &mtu_req, 3u8, &mut out, 23u8);
+    assert!(n_mtu == 3u8 && out[0] == ATT_OP_EXCHANGE_MTU_RSP && out[1] == 23u8);
+
+    // Unencrypted read on encrypted attr -> INSUFFICIENT_ENCRYPTION
+    let rd_req: [u8; 3] = [ATT_OP_READ_REQ, 0x02u8, 0x00u8];
+    let n_err: u8 = att_dispatch(&db, 2u8, &mut store, 23u8, false, &rd_req, 3u8, &mut out, 23u8);
+    assert!(n_err == 5u8 && out[0] == ATT_OP_ERROR_RSP && out[4] == ATT_ERR_INSUFFICIENT_ENCRYPTION);
+
+    // Encrypted read succeeds
+    let n_rd: u8 = att_dispatch(&db, 2u8, &mut store, 23u8, true, &rd_req, 3u8, &mut out, 23u8);
+    assert!(n_rd == 3u8 && out[0] == ATT_OP_READ_RSP && out[1] == 0x41u8 && out[2] == 0x42u8);
+
+    // Encrypted write updates backing store
+    let wr_req: [u8; 5] = [ATT_OP_WRITE_REQ, 0x02u8, 0x00u8, 0x5Au8, 0xA5u8];
+    let n_wr: u8 = att_dispatch(&db, 2u8, &mut store, 23u8, true, &wr_req, 5u8, &mut out, 23u8);
+    assert!(n_wr == 1u8 && out[0] == ATT_OP_WRITE_RSP);
+    assert!(store[2] == 0x5Au8 && store[3] == 0xA5u8);
+}

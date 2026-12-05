@@ -61,3 +61,23 @@ pub fn l2cap_build(
     }
     L2CAP_HDR_SIZE +% payload_len
 }
+
+#[test]
+fn test_l2cap_build_and_parse_roundtrip() {
+    let payload: [u8; 3] = [0x02u8, 0x17u8, 0x00u8];
+    let mut frame: [u8; 16] = [0u8; 16];
+    let total: u16 = l2cap_build(&mut frame, 0x0042u16, L2CAP_CID_ATT, &payload, 3u16);
+    assert!(total == 11u16);
+
+    let mut pkt: L2capPkt = L2capPkt { .. };
+    assert!(l2cap_parse(&frame, total, &mut pkt));
+    assert!(pkt.handle == 0x0042u16);
+    assert!(pkt.cid == L2CAP_CID_ATT);
+    assert!(pkt.payload_off == L2CAP_HDR_SIZE);
+    assert!(pkt.payload_len == 3u16);
+    assert!(frame[pkt.payload_off] == 0x02u8 && frame[pkt.payload_off +% 1u16] == 0x17u8);
+
+    // Truncated packet must fail
+    assert!(!l2cap_parse(&frame, 7u16, &mut pkt));
+    assert!(!l2cap_parse(&frame, 10u16, &mut pkt));
+}

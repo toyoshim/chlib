@@ -11,16 +11,18 @@ use usb_host::*;
 pub const BLE_VID_SOURCE_BT_SIG: u8 = 0x01u8;
 pub const BLE_VID_SOURCE_USB_IF: u8 = 0x02u8;
 
-pub const BLE_HID_EV_NONE: u8 = 0u8;
-pub const BLE_HID_EV_READY: u8 = 1u8;
-pub const BLE_HID_EV_CONNECTED: u8 = 2u8;
-pub const BLE_HID_EV_DISCONNECTED: u8 = 3u8;
-pub const BLE_HID_EV_NOTIFY_ENABLED: u8 = 4u8;
-pub const BLE_HID_EV_SENT: u8 = 5u8;
-pub const BLE_HID_EV_BOND_SAVED: u8 = 6u8;
+pub enum BleHidEventKind : u8 {
+    None = 0,
+    Ready = 1,
+    Connected = 2,
+    Disconnected = 3,
+    NotifyEnabled = 4,
+    Sent = 5,
+    BondSaved = 6,
+}
 
 pub struct BleHidEvent {
-    kind: u8,
+    kind: BleHidEventKind,
     flag: bool,
 }
 
@@ -286,10 +288,8 @@ pub fn ble_hid_peripheral_init(
     let nlen: u8 = local_name.len() as| u8 in 0..=29;
     BH_TMP_SCAN[0] = 1u8 +% nlen;
     BH_TMP_SCAN[1] = HCI_AD_LOCAL_NAME_COMPLETE;
-    let mut i: u8 = 0u8;
-    while i < nlen {
+    for i in 0u8..nlen {
         BH_TMP_SCAN[2u16 +% (i as u16)] = local_name[i as u16];
-        i = i +% 1u8;
     }
     ble_peripheral_set_scan_rsp_data(&BH_TMP_SCAN, 2u8 +% nlen);
 
@@ -323,32 +323,32 @@ pub fn ble_hid_peripheral_poll_event(out_ev: &mut BleHidEvent) -> bool {
         return false;
     }
     match bev.kind {
-        BLE_EV_ADVERTISING => {
-            out_ev.kind = BLE_HID_EV_READY;
+        BleEventKind::Advertising => {
+            out_ev.kind = BleHidEventKind::Ready;
             out_ev.flag = true;
             true
         }
-        BLE_EV_CONNECTED => {
+        BleEventKind::Connected => {
             BH_ENCRYPTED = false;
             BH_NOTIFY = false;
-            out_ev.kind = BLE_HID_EV_CONNECTED;
+            out_ev.kind = BleHidEventKind::Connected;
             out_ev.flag = true;
             true
         }
-        BLE_EV_DISCONNECTED => {
+        BleEventKind::Disconnected => {
             BH_ENCRYPTED = false;
             BH_NOTIFY = false;
-            out_ev.kind = BLE_HID_EV_DISCONNECTED;
+            out_ev.kind = BleHidEventKind::Disconnected;
             out_ev.flag = false;
             true
         }
-        BLE_EV_ENCRYPTED => {
+        BleEventKind::Encrypted => {
             BH_ENCRYPTED = bev.flag;
             if bev.flag {
                 let cccd0: u8 = ble_peripheral_read_store_u8(BH_CCCD_OFF);
                 if (cccd0 & 0x01u8) != 0u8 && !BH_NOTIFY {
                     BH_NOTIFY = true;
-                    out_ev.kind = BLE_HID_EV_NOTIFY_ENABLED;
+                    out_ev.kind = BleHidEventKind::NotifyEnabled;
                     out_ev.flag = true;
                     return true;
                 }
@@ -357,29 +357,29 @@ pub fn ble_hid_peripheral_poll_event(out_ev: &mut BleHidEvent) -> bool {
             }
             false
         }
-        BLE_EV_ATTR_WRITE => {
+        BleEventKind::AttrWrite => {
             if bev.handle == H_HID_REPORT_CCCD && bev.val_len >= 1u8 {
                 let now: bool = (ble_peripheral_read_store_u8(BH_CCCD_OFF) & 0x01u8) != 0u8;
                 if now != BH_NOTIFY {
                     BH_NOTIFY = now;
-                    out_ev.kind = BLE_HID_EV_NOTIFY_ENABLED;
+                    out_ev.kind = BleHidEventKind::NotifyEnabled;
                     out_ev.flag = now;
                     return true;
                 }
             }
             false
         }
-        BLE_EV_SENT => {
-            out_ev.kind = BLE_HID_EV_SENT;
+        BleEventKind::Sent => {
+            out_ev.kind = BleHidEventKind::Sent;
             out_ev.flag = true;
             true
         }
-        BLE_EV_BOND_SAVED => {
-            out_ev.kind = BLE_HID_EV_BOND_SAVED;
+        BleEventKind::BondSaved => {
+            out_ev.kind = BleHidEventKind::BondSaved;
             out_ev.flag = true;
             true
         }
-        _ => false,
+        BleEventKind::None => false,
     }
 }
 

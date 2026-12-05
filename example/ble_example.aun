@@ -81,25 +81,25 @@ pub fn main() {
     loop {
         if ble_hid_peripheral_poll_event(&mut ev) {
             match ev.kind {
-                BLE_HID_EV_READY => {
+                BleHidEventKind::Ready => {
                     serial_println("advertising");
                 }
-                BLE_HID_EV_CONNECTED => {
+                BleHidEventKind::Connected => {
                     serial_println("connected");
                 }
-                BLE_HID_EV_DISCONNECTED => {
+                BleHidEventKind::Disconnected => {
                     serial_println("disconnected, re-advertising");
                 }
-                BLE_HID_EV_NOTIFY_ENABLED => {
+                BleHidEventKind::NotifyEnabled => {
                     if ev.flag {
                         KEY_DOWN = false;
                         LAST_RELEASE_SEC = timer3_tick_sec() -% 1u16;
                     }
                 }
-                BLE_HID_EV_BOND_SAVED => {
+                BleHidEventKind::BondSaved => {
                     serial_println("bonded");
                 }
-                BLE_HID_EV_SENT => {
+                BleHidEventKind::Sent => {
                     if KEY_DOWN {
                         if ble_hid_peripheral_send_report(&REPORT_RELEASE, HID_REPORT_LEN) {
                             KEY_DOWN = false;
@@ -107,7 +107,7 @@ pub fn main() {
                         }
                     }
                 }
-                _ => {}
+                BleHidEventKind::None => {}
             }
         }
         if !KEY_DOWN && timer3_tick_sec() != LAST_RELEASE_SEC {

@@ -67,8 +67,8 @@ const LED_SHOTS: [u8; 120] = [
 ];
 
 machine LedCtrl {
-    port: u8,
-    pin: u8,
+    port: u8 in 0..=4,
+    pin: u8 in 0..=7,
     polarity: u8,
     mode: u8,
 
@@ -92,7 +92,7 @@ machine LedCtrl {
         } else {
             Level::Low
         };
-        digital_write(self.port, self.pin, lvl);
+        digital_write(self.port as| u8 in 0..=4, self.pin as| u8 in 0..=7, lvl);
     }
 
     on Continuous {
@@ -126,7 +126,7 @@ machine LedCtrl {
 
 static mut LED: LedCtrl in Data;
 
-pub fn led_init(port: u8, pin: u8, polarity: Level) {
+pub fn led_init(port: u8 in 0..=4, pin: u8 in 0..=7, polarity: Level) {
     LED.port = port;
     LED.pin = pin;
     LED.mode = 0u8;

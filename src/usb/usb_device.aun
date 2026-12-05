@@ -137,10 +137,8 @@ pub fn usb_device_set_config_desc(desc: &[u8]) {
 
 pub fn usb_device_set_qualifier_desc(desc: &[u8]) {
     let n: u8 = desc.len() as| u8 in 0..=10;
-    let mut i: u8 = 0u8;
-    while i < n {
+    for i in 0u8..n {
         DESC_QUAL[i as u16] = desc[i as u16];
-        i = i +% 1u8;
     }
     DESC_QUAL_LEN = n;
 }
@@ -153,12 +151,10 @@ fn encode_utf16_string_desc(dst: &mut [u8], ascii: &const [u8]) -> u8 {
     let total: u8 = (count << 1u8) +% 2u8;
     dst[0] = total;
     dst[1] = USB_DESC_STRING;
-    let mut i: u8 = 0u8;
-    while i < count {
+    for i in 0u8..count {
         let off: u16 = 2u16 +% ((i as u16) << 1u16);
         dst[off] = ascii[i as u16];
         dst[off +% 1u16] = 0u8;
-        i = i +% 1u8;
     }
     total
 }
@@ -226,10 +222,8 @@ fn isr_ep_in(ep: u8) {
 fn isr_ep_out(ep: u8) {
     let rx_len: u8 = USB_RX_LEN;
     if ep == 2u8 {
-        let mut i: u8 = 0u8;
-        while i < rx_len {
+        for i in 0u8..rx_len {
             let _ok: bool = USB_EP2_RX_Q.push(EP2_BUF[i as u16]);
-            i = i +% 1u8;
         }
         UEP2_T_LEN = 0u8;
         UEP2_CTRL = UEP2_CTRL ^ B_UEP_R_TOG;
@@ -334,10 +328,8 @@ fn usb_int() {
                     if LAST_REQ_TYPE == (USB_REQ_DIR_IN | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE)
                         && LAST_REQ == USB_CDC_GET_LINE_CODING
                     {
-                        let mut i: u8 = 0u8;
-                        while i < 7u8 {
+                        for i in 0u8..7u8 {
                             EP0_BUF[i as u16] = CDC_LINE_CODING[i as u16];
-                            i = i +% 1u8;
                         }
                         handled = true;
                         in_place = true;
@@ -353,10 +345,8 @@ fn usb_int() {
                     && (LAST_REQ_TYPE & USB_REQ_TYPE_MASK) == USB_REQ_TYPE_CLASS
                 {
                     if LAST_REQ == USB_HID_GET_REPORT {
-                        let mut i: u8 = 0u8;
-                        while i < HID_REPORT_LEN {
+                        for i in 0u8..HID_REPORT_LEN {
                             EP0_BUF[i as u16] = HID_REPORT_BUF[i as u16];
-                            i = i +% 1u8;
                         }
                         handled = true;
                         in_place = true;
@@ -378,10 +368,8 @@ fn usb_int() {
                     SEND_REM = 0u8;
                 } else {
                     let xfer: u8 = if send_len <= EP0_SIZE { send_len } else { EP0_SIZE };
-                    let mut i: u8 = 0u8;
-                    while i < xfer {
+                    for i in 0u8..xfer {
                         EP0_BUF[i as u16] = read_desc_byte(send_src, i);
-                        i = i +% 1u8;
                     }
                     UEP0_T_LEN = xfer;
                     UEP0_CTRL = B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_ACK | UEP_T_RES_ACK;
@@ -399,10 +387,8 @@ fn usb_int() {
             } else if (LAST_REQ_TYPE & USB_REQ_DIR_MASK) == USB_REQ_DIR_IN {
                 let xfer: u8 = if SEND_REM <= EP0_SIZE { SEND_REM } else { EP0_SIZE };
                 if SEND_SRC != SRC_NONE {
-                    let mut i: u8 = 0u8;
-                    while i < xfer {
+                    for i in 0u8..xfer {
                         EP0_BUF[i as u16] = read_desc_byte(SEND_SRC, SEND_OFF +% i);
-                        i = i +% 1u8;
                     }
                 }
                 UEP0_T_LEN = xfer;
@@ -417,10 +403,8 @@ fn usb_int() {
                 UEP0_CTRL = UEP_R_RES_ACK | UEP_T_RES_NAK;
             } else if UD_PROFILE == (UsbDeviceProfile::Cdc as u8) {
                 if CDC_LAST_CLASS_REQ == USB_CDC_SET_LINE_CODING && USB_RX_LEN == 7u8 {
-                    let mut i: u8 = 0u8;
-                    while i < 7u8 {
+                    for i in 0u8..7u8 {
                         CDC_LINE_CODING[i as u16] = EP0_BUF[i as u16];
-                        i = i +% 1u8;
                     }
                 }
                 CDC_LAST_CLASS_REQ = 0u8;

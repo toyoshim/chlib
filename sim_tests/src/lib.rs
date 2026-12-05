@@ -1131,12 +1131,7 @@ pub fn main() {
     usb_host_init(USE_HUB0 | USE_HUB1);
     serial_println("USB_HOST:INIT");
 
-    let mut ev: UsbHostEvent = UsbHostEvent {
-        kind: 0u8,
-        hub: 0u8,
-        arg: 0u8,
-        size: 0u16,
-    };
+    let mut ev: UsbHostEvent = UsbHostEvent { .. };
     let mut i: u16 = 0u16;
     while i < 100u16 {
         let _got: bool = usb_host_poll_event(&mut ev);
@@ -1215,11 +1210,7 @@ pub fn main() {
     ch559_initialize();
     hid_init(USE_HUB0 | USE_HUB1);
 
-    let mut ev: HidEvent = HidEvent {
-        kind: HID_EV_NONE,
-        hub: 0u8,
-        size: 0u16,
-    };
+    let mut ev: HidEvent = HidEvent { .. };
     let _got: bool = hid_poll_event(&mut ev);
 
     // 1. Verify HID Report Descriptor parser
@@ -1334,23 +1325,8 @@ static mut ATT_DB: [BleAttr; 3] in XData = [
     BleAttr { handle: 3u16, type_uuid: 0x2A4Du16, val_off: 4u16, val_len: 2u8, flags: 0x03u8 },
 ];
 static mut SMP_SESS: SmpSession in XData = SmpSession {
-    smp_state: 0u8,
-    iat: 0u8,
-    rat: 0u8,
-    ia: [0u8; 6],
-    ra: [0u8; 6],
-    preq: [0u8; 7],
-    pres: [0u8; 7],
-    mconfirm: [0u8; 16],
-    srand: [0u8; 16],
-    stk: [0u8; 16],
     jw_mode: true,
-    phase3_index: 0u8,
-    passkey: 0u32,
-    bond_set: false,
-    bond_ltk: [0u8; 16],
-    bond_ediv: [0u8; 2],
-    bond_rand: [0u8; 8],
+    ..
 };
 
 pub fn main() {
@@ -1443,7 +1419,7 @@ pub fn main() {
     BUF_A[1] = 0x03u8; BUF_A[2] = 0x00u8; BUF_A[3] = SMP_AUTH_BONDING;
     BUF_A[4] = 16u8; BUF_A[5] = 0x00u8; BUF_A[6] = 0x01u8;
     let r_preq: u8 = SMP_SESS.handle_pdu(&BUF_A, 7u8, &mut BUF_B, 64u8);
-    let ok_preq: bool = r_preq == 7u8 && BUF_B[0] == SMP_OP_PAIRING_RESPONSE && SMP_SESS.smp_state == SMP_STATE_AWAITING_CONFIRM;
+    let ok_preq: bool = r_preq == 7u8 && BUF_B[0] == SMP_OP_PAIRING_RESPONSE && SMP_SESS.smp_state == SmpState::AwaitingConfirm;
 
     // Phase 3 PDUs (Encryption Info + Master Identification) + LTK lookup
     let p3_a: u8 = SMP_SESS.next_phase3_pdu(&mut BUF_A, 64u8);

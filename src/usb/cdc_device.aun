@@ -79,17 +79,13 @@ pub fn cdc_device_init(
     CDC_DEV_DESC_BUF[13] = (bcd_device >> 8u16) as u8;
     usb_device_set_device_desc(&CDC_DEV_DESC_BUF);
 
-    let mut i: u8 = 0u8;
-    while i < 67u8 {
+    for i in 0u8..67u8 {
         CDC_CFG_TMP[i as u16] = CDC_CONFIG_DESC[i as u16];
-        i = i +% 1u8;
     }
     usb_device_set_config_desc(&CDC_CFG_TMP);
 
-    let mut j: u8 = 0u8;
-    while j < 10u8 {
+    for j in 0u8..10u8 {
         CDC_QUAL_TMP[j as u16] = CDC_QUALIFIER_DESC[j as u16];
-        j = j +% 1u8;
     }
     usb_device_set_qualifier_desc(&CDC_QUAL_TMP);
 

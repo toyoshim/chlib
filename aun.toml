@@ -1,0 +1,18 @@
+# Copyright 2026 Takashi Toyoshima <toyoshim@gmail.com>. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# Root Aun manifest for chlib host unit tests:
+#   aun test aun.toml
+#
+# To build the 7 CH559 firmware examples with `aun build`, use:
+#   make -f example/Makefile.aun all
+
+sources = [
+    "src/ch559_target.aun",
+    "src/crypto/aes.aun",
+    "src/ble/hci.aun",
+    "src/ble/l2cap.aun",
+    "src/ble/att.aun",
+    "src/usb/hid/hid_types.aun",
+]

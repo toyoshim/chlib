@@ -160,10 +160,8 @@ pub fn flash_read(offset: u16, data: &mut [u8]) -> bool {
         return false;
     }
     let size: u16 = data.len() as u16;
-    let mut i: u16 = 0u16;
-    while i < size {
+    for i in 0u16..size {
         data[i] = read_code_u8(DATA_FLASH_BASE +% offset +% i);
-        i = i +% 1u16;
     }
     true
 }
