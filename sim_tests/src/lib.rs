@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use aun_mcs51::{CompileOptions, Mcs51Output, compile_mcs51};
-    use sim559::loader::parse_intel_hex;
     use sim559::peripherals::gpio::LogicLevel;
     use sim559::peripherals::usb::UsbToken;
     use sim559::sim::{RunConfig, Simulator, StopReason, WatchpointTarget};
@@ -68,11 +67,6 @@ mod tests {
         compile_mcs51(&prog, opts).unwrap_or_else(|e| {
             panic!("aun-mcs51 failed for inline `{inline_module_name}`: {e}");
         })
-    }
-
-    fn intel_hex_code_bytes(hex: &str) -> usize {
-        let img = parse_intel_hex(hex).expect("parse intel hex");
-        img.segments.iter().map(|(_, data)| data.len()).sum()
     }
 
     fn run_hex_uart0(hex: &str, max_cycles: u64) -> (Simulator, String, u64) {
@@ -209,22 +203,6 @@ mod tests {
                 print_aun_metrics("aes_example", &out, Some(cycles));
                 eprintln!("  pure AES-128 compute cycles (excl. UART0 wait)={aes_cycles}");
             }
-        }
-
-        // Compare against SDCC baseline if built
-        let sdcc_ihx = repo_root().join("example/build/aes_example.ihx");
-        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
-            let rom_bytes = intel_hex_code_bytes(&hex);
-            let (tx, cycles, aes_cycles) = run_aes_with_compute_cycles(&hex, 2_000_000);
-            for line in expected_lines {
-                assert!(
-                    tx.contains(line),
-                    "SDCC aes_example missing `{line}` in UART0 output:\n{tx}"
-                );
-            }
-            eprintln!(
-                "[SDCC baseline] aes_example: ROM={rom_bytes} B, sim559 cycles={cycles}, pure AES-128 compute cycles={aes_cycles}"
-            );
         }
     }
 
@@ -368,30 +346,6 @@ mod tests {
                     summary.tmr3_irq_times_us
                 );
             }
-        }
-
-        // Compare against SDCC baseline if built
-        let sdcc_ihx = repo_root().join("example/build/timer3_example.ihx");
-        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
-            let rom_bytes = intel_hex_code_bytes(&hex);
-            let summary = run_timer3_example_sim(&hex, 1_100_000);
-            let toggles: Vec<(u64, LogicLevel)> = summary
-                .p1_5_events_us
-                .iter()
-                .copied()
-                .filter(|(t_us, lvl)| *t_us >= 10_000 && *lvl != LogicLevel::HighZ)
-                .collect();
-            assert!(summary.uart0_tx.contains("Timer3 Example"));
-            assert_ne!(summary.p1_dir & 0x20, 0);
-            assert!(toggles.len() >= 2);
-            assert_eq!(toggles[0].1, LogicLevel::Low);
-            assert_eq!(toggles[1].1, LogicLevel::High);
-            assert_eq!(summary.tmr3_irq_times_us.len(), 1);
-            eprintln!(
-                "[SDCC baseline] timer3_example: ROM={rom_bytes} B, P1.5 toggles={:?}, Timer3 IRQs={:?}",
-                &toggles[..toggles.len().min(4)],
-                summary.tmr3_irq_times_us
-            );
         }
     }
 
@@ -798,18 +752,6 @@ pub fn main() {
                 );
             }
         }
-
-        let sdcc_ihx = repo_root().join("example/build/i2c_host_example.ihx");
-        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
-            let rom_bytes = intel_hex_code_bytes(&hex);
-            let (_sim, tx, cycles) = run_hex_uart0(&hex, 2_000_000);
-            assert!(tx.contains("I2C Host Example"));
-            let (_tot, isr_cyc, isr_cnt) = measure_tmr0_isr_cycles(&hex, 2_000_000);
-            eprintln!(
-                "[SDCC baseline] i2c_host_example: ROM={rom_bytes} B, sim559 cycles={cycles}, pure Timer0 ISR cycles={isr_cyc} ({isr_cnt} IRQs, {:.1} cyc/IRQ)",
-                isr_cyc as f64 / isr_cnt.max(1) as f64
-            );
-        }
     }
 
     #[test]
@@ -841,14 +783,6 @@ pub fn main() {
             if release {
                 print_aun_metrics("i2c_device_example", &out, None);
             }
-        }
-
-        let sdcc_ihx = repo_root().join("example/build/i2c_device_example.ihx");
-        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
-            let rom_bytes = intel_hex_code_bytes(&hex);
-            let (_sim, tx, _cycles) = run_hex_uart0(&hex, 500_000);
-            assert!(tx.contains("I2C Device Example"));
-            eprintln!("[SDCC baseline] i2c_device_example: ROM={rom_bytes} B");
         }
     }
 
@@ -994,13 +928,6 @@ pub fn main() {
                 print_aun_metrics("cdc_example", &out, Some(cycles));
             }
         }
-
-        let sdcc_ihx = repo_root().join("example/build/cdc_example.ihx");
-        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
-            let rom_bytes = intel_hex_code_bytes(&hex);
-            let cycles = run_cdc_enumeration_and_echo(&hex, "SDCC baseline");
-            eprintln!("[SDCC baseline] cdc_example: ROM={rom_bytes} B, sim559 cycles={cycles}");
-        }
     }
 
     fn run_hid_enumeration_and_report(hex: &str, label: &str) -> u64 {
@@ -1109,13 +1036,6 @@ pub fn main() {
             if release {
                 print_aun_metrics("hid_example", &out, Some(cycles));
             }
-        }
-
-        let sdcc_ihx = repo_root().join("example/build/hid_example.ihx");
-        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
-            let rom_bytes = intel_hex_code_bytes(&hex);
-            let cycles = run_hid_enumeration_and_report(&hex, "SDCC baseline");
-            eprintln!("[SDCC baseline] hid_example: ROM={rom_bytes} B, sim559 cycles={cycles}");
         }
     }
 
@@ -1504,19 +1424,6 @@ pub fn main() {
             if release {
                 print_aun_metrics("ble_example", &out, None);
             }
-        }
-
-        let sdcc_ihx = repo_root().join("example/build/ble_example.ihx");
-        if let Ok(hex) = std::fs::read_to_string(&sdcc_ihx) {
-            let rom_bytes = intel_hex_code_bytes(&hex);
-            let (mut sim, tx, _cycles) = run_hex_uart0(&hex, 2_000_000);
-            assert!(
-                tx.contains("BLE Example: chlib example"),
-                "SDCC ble_example missing banner:\n{tx}"
-            );
-            let usb_ctrl = sim.peripherals.read_sfr(0xE2, false, &sim.memory);
-            assert_ne!(usb_ctrl & 0x80, 0, "SDCC ble_example: expected bUC_HOST_MODE set");
-            eprintln!("[SDCC baseline] ble_example: ROM={rom_bytes} B");
         }
     }
 }

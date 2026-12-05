@@ -2,9 +2,9 @@ name: Aun CI
 
 on:
   push:
-    branches: [ main, aun ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, aun ]
+    branches: [ main ]
 
 jobs:
   aun-test-and-sim:
@@ -17,19 +17,14 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Install SDCC (for sim559 baseline comparison)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y sdcc
-
       - name: Build Aun CLI
         run: cargo build --manifest-path third_party/aun/Cargo.toml --bin aun --release
 
       - name: Run host unit tests (aun test)
-        run: make -f example/Makefile.aun test
+        run: make test
 
       - name: Build all 7 CH559 examples (aun build)
-        run: make -f example/Makefile.aun all
+        run: make all
 
       - name: Run sim559 integration tests
         run: |

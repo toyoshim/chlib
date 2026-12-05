@@ -6,7 +6,7 @@
 #   aun test aun.toml
 #
 # To build the 7 CH559 firmware examples with `aun build`, use:
-#   make -f example/Makefile.aun all
+#   make all
 
 sources = [
     "src/ch559_target.aun",

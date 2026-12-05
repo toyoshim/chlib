@@ -3,13 +3,13 @@
 # found in the LICENSE file.
 #
 # Build all 7 CH559 examples using the Aun compiler (`aun build`):
-#   make -f example/Makefile.aun all
-#   make -f example/Makefile.aun ble_example
-#   make -f example/Makefile.aun test
+#   make all
+#   make ble_example
+#   make test
 
 AUN      ?= ./third_party/aun/target/release/aun
 AUNFLAGS ?= --release
-OUT_DIR  ?= example/build/aun
+OUT_DIR  ?= build/aun
 
 CORE_SRCS = \
 	src/ch559_target.aun \
