@@ -169,55 +169,61 @@ pub fn hid_guncon3_report(
 }
 
 pub fn hid_guncon3_poll(hub: u8, uinfo: &mut UsbInfo) {
-    if uinfo.drv_state == GC3_IDLE {
-        return;
-    }
-    if uinfo.drv_state == GC3_HUB_CONNECTED {
-        let req: UsbSetupReq = UsbSetupReq {
-            req_type: USB_REQ_DIR_IN | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
-            request: USB_GET_STATUS,
-            value: 0u16,
-            index: 1u16,
-            length: 4u16,
-        };
-        let _ok: bool = usb_host_setup(hub, &req, &GC3_EMPTY);
-        uinfo.drv_state = GC3_HUB_GET_PORT_STATUS;
-    } else if uinfo.drv_state == GC3_HUB_PORT_RESET {
-        let req: UsbSetupReq = UsbSetupReq {
-            req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
-            request: USB_SET_FEATURE,
-            value: USB_FEATURE_PORT_RESET as u16,
-            index: 1u16,
-            length: 0u16,
-        };
-        let _ok: bool = usb_host_setup(hub, &req, &GC3_EMPTY);
-        uinfo.drv_state = GC3_HUB_PORT_RESET_WAIT;
-    } else if uinfo.drv_state == GC3_HUB_PORT_RESET_WAIT {
-        let req: UsbSetupReq = UsbSetupReq {
-            req_type: USB_REQ_DIR_IN | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
-            request: USB_GET_STATUS,
-            value: 0u16,
-            index: 1u16,
-            length: 4u16,
-        };
-        let _ok: bool = usb_host_setup(hub, &req, &GC3_EMPTY);
-    } else if uinfo.drv_state == GC3_HUB_PORT_RESET_DONE {
-        let req: UsbSetupReq = UsbSetupReq {
-            req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
-            request: USB_CLEAR_FEATURE,
-            value: USB_FEATURE_C_PORT_RESET as u16,
-            index: 1u16,
-            length: 0u16,
-        };
-        let _ok: bool = usb_host_setup(hub, &req, &GC3_EMPTY);
-        uinfo.drv_state = GC3_HUB_PORT_SET_ADDR;
-    } else if uinfo.drv_state == GC3_HUB_PORT_SET_ADDR {
-        usb_host_hub_switch(hub, 3u8 +% hub);
-        uinfo.drv_state = GC3_HUB_PORT_SET_ADDR_DONE;
-    } else if uinfo.drv_state == GC3_DEV_CONNECTED {
-        let _ok: bool = usb_host_out(hub, 2u8, &GC3_KEY, 8u8);
-        uinfo.drv_state = GC3_DEV_READY;
-    } else if uinfo.drv_state == GC3_DEV_READY {
-        let _ok: bool = usb_host_in(hub, 2u8, 15u8);
+    match uinfo.drv_state {
+        GC3_HUB_CONNECTED => {
+            let req: UsbSetupReq = UsbSetupReq {
+                req_type: USB_REQ_DIR_IN | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
+                request: USB_GET_STATUS,
+                value: 0u16,
+                index: 1u16,
+                length: 4u16,
+            };
+            let _ok: bool = usb_host_setup(hub, &req, &GC3_EMPTY);
+            uinfo.drv_state = GC3_HUB_GET_PORT_STATUS;
+        }
+        GC3_HUB_PORT_RESET => {
+            let req: UsbSetupReq = UsbSetupReq {
+                req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
+                request: USB_SET_FEATURE,
+                value: USB_FEATURE_PORT_RESET as u16,
+                index: 1u16,
+                length: 0u16,
+            };
+            let _ok: bool = usb_host_setup(hub, &req, &GC3_EMPTY);
+            uinfo.drv_state = GC3_HUB_PORT_RESET_WAIT;
+        }
+        GC3_HUB_PORT_RESET_WAIT => {
+            let req: UsbSetupReq = UsbSetupReq {
+                req_type: USB_REQ_DIR_IN | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
+                request: USB_GET_STATUS,
+                value: 0u16,
+                index: 1u16,
+                length: 4u16,
+            };
+            let _ok: bool = usb_host_setup(hub, &req, &GC3_EMPTY);
+        }
+        GC3_HUB_PORT_RESET_DONE => {
+            let req: UsbSetupReq = UsbSetupReq {
+                req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_OTHER,
+                request: USB_CLEAR_FEATURE,
+                value: USB_FEATURE_C_PORT_RESET as u16,
+                index: 1u16,
+                length: 0u16,
+            };
+            let _ok: bool = usb_host_setup(hub, &req, &GC3_EMPTY);
+            uinfo.drv_state = GC3_HUB_PORT_SET_ADDR;
+        }
+        GC3_HUB_PORT_SET_ADDR => {
+            usb_host_hub_switch(hub, 3u8 +% hub);
+            uinfo.drv_state = GC3_HUB_PORT_SET_ADDR_DONE;
+        }
+        GC3_DEV_CONNECTED => {
+            let _ok: bool = usb_host_out(hub, 2u8, &GC3_KEY, 8u8);
+            uinfo.drv_state = GC3_DEV_READY;
+        }
+        GC3_DEV_READY => {
+            let _ok: bool = usb_host_in(hub, 2u8, 15u8);
+        }
+        _ => {}
     }
 }

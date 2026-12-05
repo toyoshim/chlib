@@ -78,28 +78,36 @@ pub fn hid_dualshock3_report(
 }
 
 pub fn hid_dualshock3_poll(hub: u8, info: &HidInfo, uinfo: &mut UsbInfo) {
-    if uinfo.drv_state == DS3_CONNECTED {
-        let req: UsbSetupReq = UsbSetupReq {
-            req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE,
-            request: USB_HID_SET_IDLE,
-            value: 0u16,
-            index: 0u16,
-            length: 0u16,
-        };
-        let _ok: bool = usb_host_setup(hub, &req, &DS3_EMPTY);
-        uinfo.drv_state = DS3_IDLE;
-    } else if uinfo.drv_state == DS3_IDLE {
-        let _ok: bool = usb_host_hid_get_report(hub, 3u8, info.report_id, 64u8);
-        uinfo.drv_state = DS3_GET_RPT_01;
-    } else if uinfo.drv_state == DS3_GET_RPT_01 {
-        let _ok: bool = usb_host_hid_get_report(hub, 3u8, 0xF2u8, 64u8);
-        uinfo.drv_state = DS3_GET_RPT_F2;
-    } else if uinfo.drv_state == DS3_GET_RPT_F2 {
-        let _ok: bool = usb_host_hid_get_report(hub, 3u8, 0xF5u8, 64u8);
-        uinfo.drv_state = DS3_GET_RPT_F5;
-    } else if uinfo.drv_state == DS3_GET_RPT_F5 {
-        uinfo.drv_state = DS3_READY;
-    } else if uinfo.drv_state == DS3_READY {
-        let _ok: bool = usb_host_in(hub, uinfo.ep_in, 64u8);
+    match uinfo.drv_state {
+        DS3_CONNECTED => {
+            let req: UsbSetupReq = UsbSetupReq {
+                req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE,
+                request: USB_HID_SET_IDLE,
+                value: 0u16,
+                index: 0u16,
+                length: 0u16,
+            };
+            let _ok: bool = usb_host_setup(hub, &req, &DS3_EMPTY);
+            uinfo.drv_state = DS3_IDLE;
+        }
+        DS3_IDLE => {
+            let _ok: bool = usb_host_hid_get_report(hub, 3u8, info.report_id, 64u8);
+            uinfo.drv_state = DS3_GET_RPT_01;
+        }
+        DS3_GET_RPT_01 => {
+            let _ok: bool = usb_host_hid_get_report(hub, 3u8, 0xF2u8, 64u8);
+            uinfo.drv_state = DS3_GET_RPT_F2;
+        }
+        DS3_GET_RPT_F2 => {
+            let _ok: bool = usb_host_hid_get_report(hub, 3u8, 0xF5u8, 64u8);
+            uinfo.drv_state = DS3_GET_RPT_F5;
+        }
+        DS3_GET_RPT_F5 => {
+            uinfo.drv_state = DS3_READY;
+        }
+        DS3_READY => {
+            let _ok: bool = usb_host_in(hub, uinfo.ep_in, 64u8);
+        }
+        _ => {}
     }
 }

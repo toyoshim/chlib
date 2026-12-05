@@ -502,7 +502,7 @@ pub fn i2c_device_set_read_byte(val: u8) {
 }
 
 pub fn i2c_device_set_read_buf(data: &[u8], len: u8) {
-    let n: u8 = if len > 16u8 { 16u8 } else { len };
+    let n: u8 = len as| u8 in 0..=16;
     critical {
         let mut i: u8 = 0u8;
         while i < n {

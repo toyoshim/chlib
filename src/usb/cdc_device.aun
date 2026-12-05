@@ -109,7 +109,7 @@ pub fn cdc_device_send(data: &[u8], len: u8) {
 }
 
 pub fn cdc_device_recv(buf: &mut [u8]) -> u8 {
-    let max_len: u8 = if buf.len() > 64 { 64u8 } else { buf.len() as u8 };
+    let max_len: u8 = buf.len() as| u8 in 0..=64;
     let mut n: u8 = 0u8;
     while n < max_len {
         let mut b: u8 = 0u8;

@@ -124,7 +124,7 @@ pub fn led_poll() {
         return;
     }
     let phase: u16 = (timer3_tick_msec() / 125u16) & 7u16;
-    let m: u8 = if LED_MODE > 6u8 { 6u8 } else { LED_MODE };
+    let m: u8 = LED_MODE as| u8 in 0..=6;
     let idx: u16 = ((m as u16) << 3u16) | phase;
     led_drive(LED_PATTERNS[idx]);
 }

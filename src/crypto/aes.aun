@@ -52,33 +52,33 @@ fn aes_xtime(b: u8) -> u8 {
 }
 
 pub fn aes128_key_expansion(key: &const [u8], rk: &mut [u8]) {
-    let mut i: u16 = 0u16;
-    while i < 16u16 {
-        rk[i] = key[i];
-        i = i +% 1u16;
+    let mut i: u8 = 0u8;
+    while i < 16u8 {
+        rk[i as u16] = key[i as u16];
+        i = i +% 1u8;
     }
-    let mut w: u16 = 4u16;
-    while w < 44u16 {
-        let prev: u16 = (w -% 1u16) << 2u16;
-        let mut w0: u8 = rk[prev];
-        let mut w1: u8 = rk[prev +% 1u16];
-        let mut w2: u8 = rk[prev +% 2u16];
-        let mut w3: u8 = rk[prev +% 3u16];
-        if (w & 3u16) == 0u16 {
+    let mut w: u8 = 4u8;
+    while w < 44u8 {
+        let prev: u8 = (w -% 1u8) << 2u8;
+        let mut w0: u8 = rk[prev as u16];
+        let mut w1: u8 = rk[(prev +% 1u8) as u16];
+        let mut w2: u8 = rk[(prev +% 2u8) as u16];
+        let mut w3: u8 = rk[(prev +% 3u8) as u16];
+        if (w & 3u8) == 0u8 {
             let t: u8 = w0;
             w0 = AES_SBOX[w1 as u16];
             w1 = AES_SBOX[w2 as u16];
             w2 = AES_SBOX[w3 as u16];
             w3 = AES_SBOX[t as u16];
-            w0 = w0 ^ AES_RCON[(w >> 2u16) -% 1u16];
+            w0 = w0 ^ AES_RCON[((w >> 2u8) -% 1u8) as u16];
         }
-        let base: u16 = (w -% 4u16) << 2u16;
-        let dst: u16 = w << 2u16;
-        rk[dst] = rk[base] ^ w0;
-        rk[dst +% 1u16] = rk[base +% 1u16] ^ w1;
-        rk[dst +% 2u16] = rk[base +% 2u16] ^ w2;
-        rk[dst +% 3u16] = rk[base +% 3u16] ^ w3;
-        w = w +% 1u16;
+        let base: u8 = (w -% 4u8) << 2u8;
+        let dst: u8 = w << 2u8;
+        rk[dst as u16] = rk[base as u16] ^ w0;
+        rk[(dst +% 1u8) as u16] = rk[(base +% 1u8) as u16] ^ w1;
+        rk[(dst +% 2u8) as u16] = rk[(base +% 2u8) as u16] ^ w2;
+        rk[(dst +% 3u8) as u16] = rk[(base +% 3u8) as u16] ^ w3;
+        w = w +% 1u8;
     }
 }
 
@@ -105,53 +105,53 @@ fn aes_shift_rows(st: &mut [u8]) {
 }
 
 fn aes_mix_columns(st: &mut [u8]) {
-    let mut c: u16 = 0u16;
-    while c < 16u16 {
-        let a0: u8 = st[c];
-        let a1: u8 = st[c +% 1u16];
-        let a2: u8 = st[c +% 2u16];
-        let a3: u8 = st[c +% 3u16];
+    let mut c: u8 = 0u8;
+    while c < 16u8 {
+        let a0: u8 = st[c as u16];
+        let a1: u8 = st[(c +% 1u8) as u16];
+        let a2: u8 = st[(c +% 2u8) as u16];
+        let a3: u8 = st[(c +% 3u8) as u16];
         let t: u8 = a0 ^ a1 ^ a2 ^ a3;
-        st[c] = a0 ^ t ^ aes_xtime(a0 ^ a1);
-        st[c +% 1u16] = a1 ^ t ^ aes_xtime(a1 ^ a2);
-        st[c +% 2u16] = a2 ^ t ^ aes_xtime(a2 ^ a3);
-        st[c +% 3u16] = a3 ^ t ^ aes_xtime(a3 ^ a0);
-        c = c +% 4u16;
+        st[c as u16] = a0 ^ t ^ aes_xtime(a0 ^ a1);
+        st[(c +% 1u8) as u16] = a1 ^ t ^ aes_xtime(a1 ^ a2);
+        st[(c +% 2u8) as u16] = a2 ^ t ^ aes_xtime(a2 ^ a3);
+        st[(c +% 3u8) as u16] = a3 ^ t ^ aes_xtime(a3 ^ a0);
+        c = c +% 4u8;
     }
 }
 
 pub fn aes128_encrypt_block(rk: &[u8], plaintext: &const [u8], ciphertext: &mut [u8]) {
-    let mut i: u16 = 0u16;
-    while i < 16u16 {
-        ciphertext[i] = plaintext[i] ^ rk[i];
-        i = i +% 1u16;
+    let mut i: u8 = 0u8;
+    while i < 16u8 {
+        ciphertext[i as u16] = plaintext[i as u16] ^ rk[i as u16];
+        i = i +% 1u8;
     }
-    let mut round: u16 = 1u16;
-    while round < 10u16 {
-        let mut j: u16 = 0u16;
-        while j < 16u16 {
-            ciphertext[j] = AES_SBOX[ciphertext[j] as u16];
-            j = j +% 1u16;
+    let mut round: u8 = 1u8;
+    while round < 10u8 {
+        let mut j: u8 = 0u8;
+        while j < 16u8 {
+            ciphertext[j as u16] = AES_SBOX[ciphertext[j as u16] as u16];
+            j = j +% 1u8;
         }
         aes_shift_rows(ciphertext);
         aes_mix_columns(ciphertext);
-        let rk_off: u16 = round << 4u16;
-        let mut k: u16 = 0u16;
-        while k < 16u16 {
-            ciphertext[k] = ciphertext[k] ^ rk[rk_off +% k];
-            k = k +% 1u16;
+        let rk_off: u8 = round << 4u8;
+        let mut k: u8 = 0u8;
+        while k < 16u8 {
+            ciphertext[k as u16] = ciphertext[k as u16] ^ rk[(rk_off +% k) as u16];
+            k = k +% 1u8;
         }
-        round = round +% 1u16;
+        round = round +% 1u8;
     }
-    let mut j: u16 = 0u16;
-    while j < 16u16 {
-        ciphertext[j] = AES_SBOX[ciphertext[j] as u16];
-        j = j +% 1u16;
+    let mut j: u8 = 0u8;
+    while j < 16u8 {
+        ciphertext[j as u16] = AES_SBOX[ciphertext[j as u16] as u16];
+        j = j +% 1u8;
     }
     aes_shift_rows(ciphertext);
-    let mut k: u16 = 0u16;
-    while k < 16u16 {
-        ciphertext[k] = ciphertext[k] ^ rk[160u16 +% k];
-        k = k +% 1u16;
+    let mut k: u8 = 0u8;
+    while k < 16u8 {
+        ciphertext[k as u16] = ciphertext[k as u16] ^ rk[(160u8 +% k) as u16];
+        k = k +% 1u8;
     }
 }

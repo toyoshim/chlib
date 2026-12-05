@@ -71,25 +71,25 @@ pub struct UsbInfo {
 
 pub fn hid_info_clear_fields(info: &mut HidInfo) {
     info.report_size = 0u16;
-    let mut i: u16 = 0u16;
-    while i < 6u16 {
-        info.axis[i] = 0xFFFFu16;
-        info.axis_size[i] = 0u8;
-        info.axis_shift[i] = 0u8;
-        info.axis_sign[i] = false;
-        info.axis_polarity[i] = false;
-        i = i +% 1u16;
+    let mut i: u8 = 0u8;
+    while i < 6u8 {
+        info.axis[i as u16] = 0xFFFFu16;
+        info.axis_size[i as u16] = 0u8;
+        info.axis_shift[i as u16] = 0u8;
+        info.axis_sign[i as u16] = false;
+        info.axis_polarity[i as u16] = false;
+        i = i +% 1u8;
     }
     info.hat = 0xFFFFu16;
-    let mut d: u16 = 0u16;
-    while d < 4u16 {
-        info.dpad[d] = 0xFFFFu16;
-        d = d +% 1u16;
+    let mut d: u8 = 0u8;
+    while d < 4u8 {
+        info.dpad[d as u16] = 0xFFFFu16;
+        d = d +% 1u8;
     }
-    let mut b: u16 = 0u16;
-    while b < 13u16 {
-        info.button[b] = 0xFFFFu16;
-        b = b +% 1u16;
+    let mut b: u8 = 0u8;
+    while b < 13u8 {
+        info.button[b as u16] = 0xFFFFu16;
+        b = b +% 1u8;
     }
     info.report_id = 0u8;
 }

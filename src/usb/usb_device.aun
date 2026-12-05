@@ -116,7 +116,7 @@ static mut HID_REPORT_LEN: u8 in Data = 0u8;
 static mut USB_EP2_RX_Q: Queue<u8, 64>;
 
 pub fn usb_device_set_device_desc(desc: &[u8]) {
-    let n: u8 = if desc.len() > 18 { 18u8 } else { desc.len() as u8 };
+    let n: u8 = desc.len() as| u8 in 0..=18;
     let mut i: u8 = 0u8;
     while i < n {
         DESC_DEV[i as u16] = desc[i as u16];
@@ -126,7 +126,7 @@ pub fn usb_device_set_device_desc(desc: &[u8]) {
 }
 
 pub fn usb_device_set_config_desc(desc: &[u8]) {
-    let n: u8 = if desc.len() > 128 { 128u8 } else { desc.len() as u8 };
+    let n: u8 = desc.len() as| u8 in 0..=128;
     let mut i: u8 = 0u8;
     while i < n {
         DESC_CFG[i as u16] = desc[i as u16];
@@ -136,7 +136,7 @@ pub fn usb_device_set_config_desc(desc: &[u8]) {
 }
 
 pub fn usb_device_set_qualifier_desc(desc: &[u8]) {
-    let n: u8 = if desc.len() > 10 { 10u8 } else { desc.len() as u8 };
+    let n: u8 = desc.len() as| u8 in 0..=10;
     let mut i: u8 = 0u8;
     while i < n {
         DESC_QUAL[i as u16] = desc[i as u16];
@@ -174,7 +174,7 @@ pub fn usb_device_set_string_desc(index: u8, ascii: &const [u8]) {
 }
 
 pub fn usb_device_set_hid_report_desc(desc: &[u8]) {
-    let n: u8 = if desc.len() > 128 { 128u8 } else { desc.len() as u8 };
+    let n: u8 = desc.len() as| u8 in 0..=128;
     let mut i: u8 = 0u8;
     while i < n {
         DESC_HID_RPT[i as u16] = desc[i as u16];
@@ -184,7 +184,7 @@ pub fn usb_device_set_hid_report_desc(desc: &[u8]) {
 }
 
 pub fn usb_device_set_hid_report(data: &[u8], len_in: u8) {
-    let n: u8 = if len_in > 64u8 { 64u8 } else { len_in };
+    let n: u8 = len_in as| u8 in 0..=64;
     critical {
         let mut i: u8 = 0u8;
         while i < n {
@@ -551,7 +551,7 @@ pub fn usb_device_is_ready_to_send(ep: u8) -> bool {
 }
 
 pub fn usb_device_send(ep: u8, data: &[u8], len_in: u8) {
-    let n: u8 = if len_in > 64u8 { 64u8 } else { len_in };
+    let n: u8 = len_in as| u8 in 0..=64;
     let mut i: u8 = 0u8;
     if ep == 0u8 {
         while i < n {

@@ -183,57 +183,75 @@ pub fn hid_switch_poll(hub: u8, uinfo: &mut UsbInfo) {
     let h: u16 = hub as u16;
     let ep: u8 = if SW_JOYCON[h] == 0u8 { 1u8 } else { 2u8 };
     let st: u8 = uinfo.drv_state;
-    if st == SW_CONNECTED {
-        SW_JOYCON[h] = 0u8;
-        SW_DATA3[h] = 0u8;
-        SW_DATA4[h] = 0u8;
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_REQ_MAC {
-        SW_SHORT_CMD[0] = 0x80u8;
-        SW_SHORT_CMD[1] = 0x01u8;
-        let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_HANDSHAKE || st == SW_HANDSHAKE2 {
-        SW_SHORT_CMD[0] = 0x80u8;
-        SW_SHORT_CMD[1] = 0x02u8;
-        let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_BAUDRATE {
-        SW_SHORT_CMD[0] = 0x80u8;
-        SW_SHORT_CMD[1] = 0x03u8;
-        let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_NO_TIMEOUT {
-        SW_SHORT_CMD[0] = 0x80u8;
-        SW_SHORT_CMD[1] = 0x04u8;
-        let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_NO_TIMEOUT2 {
-        fill_sub_command(uinfo, 0x33u8, 0u8, 0u8, 0u8, 0u8, 0u8);
-        let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_PLAYER_LED {
-        fill_sub_command(uinfo, 0x30u8, 1u8 +% hub, 0u8, 0u8, 0u8, 1u8);
-        let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_HOME_LED {
-        fill_sub_command(uinfo, 0x38u8, 0x01u8, 0xF0u8, 0xF0u8, 0x00u8, 4u8);
-        let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_REPORT_MODE {
-        fill_sub_command(uinfo, 0x03u8, 0x30u8, 0u8, 0u8, 0u8, 1u8);
-        let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_REQ_MAC_IN || st == SW_HANDSHAKE_IN || st == SW_HANDSHAKE2_IN
-        || st == SW_BAUDRATE_IN || st == SW_NO_TIMEOUT_IN || st == SW_NO_TIMEOUT2_IN
-        || st == SW_PLAYER_LED_IN || st == SW_HOME_LED_IN || st == SW_REPORT_MODE_IN
-    {
-        let _ok: bool = usb_host_in_data0(hub, ep, 64u8);
-        uinfo.drv_state = st +% 1u8;
-    } else if st == SW_INITIALIZED {
-        let _ok: bool = usb_host_in_data0(hub, ep, 64u8);
-        if uinfo.pid == 0x200Eu16 {
-            SW_JOYCON[h] = (SW_JOYCON[h] +% 1u8) & 1u8;
+    match st {
+        SW_CONNECTED => {
+            SW_JOYCON[h] = 0u8;
+            SW_DATA3[h] = 0u8;
+            SW_DATA4[h] = 0u8;
+            uinfo.drv_state = st +% 1u8;
         }
+        SW_REQ_MAC => {
+            SW_SHORT_CMD[0] = 0x80u8;
+            SW_SHORT_CMD[1] = 0x01u8;
+            let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
+            uinfo.drv_state = st +% 1u8;
+        }
+        SW_HANDSHAKE | SW_HANDSHAKE2 => {
+            SW_SHORT_CMD[0] = 0x80u8;
+            SW_SHORT_CMD[1] = 0x02u8;
+            let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
+            uinfo.drv_state = st +% 1u8;
+        }
+        SW_BAUDRATE => {
+            SW_SHORT_CMD[0] = 0x80u8;
+            SW_SHORT_CMD[1] = 0x03u8;
+            let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
+            uinfo.drv_state = st +% 1u8;
+        }
+        SW_NO_TIMEOUT => {
+            SW_SHORT_CMD[0] = 0x80u8;
+            SW_SHORT_CMD[1] = 0x04u8;
+            let _ok: bool = usb_host_out(hub, ep, &SW_SHORT_CMD, 2u8);
+            uinfo.drv_state = st +% 1u8;
+        }
+        SW_NO_TIMEOUT2 => {
+            fill_sub_command(uinfo, 0x33u8, 0u8, 0u8, 0u8, 0u8, 0u8);
+            let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
+            uinfo.drv_state = st +% 1u8;
+        }
+        SW_PLAYER_LED => {
+            fill_sub_command(uinfo, 0x30u8, 1u8 +% hub, 0u8, 0u8, 0u8, 1u8);
+            let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
+            uinfo.drv_state = st +% 1u8;
+        }
+        SW_HOME_LED => {
+            fill_sub_command(uinfo, 0x38u8, 0x01u8, 0xF0u8, 0xF0u8, 0x00u8, 4u8);
+            let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
+            uinfo.drv_state = st +% 1u8;
+        }
+        SW_REPORT_MODE => {
+            fill_sub_command(uinfo, 0x03u8, 0x30u8, 0u8, 0u8, 0u8, 1u8);
+            let _ok: bool = usb_host_out(hub, ep, &SW_CMD_BUF, 64u8);
+            uinfo.drv_state = st +% 1u8;
+        }
+        SW_REQ_MAC_IN
+        | SW_HANDSHAKE_IN
+        | SW_HANDSHAKE2_IN
+        | SW_BAUDRATE_IN
+        | SW_NO_TIMEOUT_IN
+        | SW_NO_TIMEOUT2_IN
+        | SW_PLAYER_LED_IN
+        | SW_HOME_LED_IN
+        | SW_REPORT_MODE_IN => {
+            let _ok: bool = usb_host_in_data0(hub, ep, 64u8);
+            uinfo.drv_state = st +% 1u8;
+        }
+        SW_INITIALIZED => {
+            let _ok: bool = usb_host_in_data0(hub, ep, 64u8);
+            if uinfo.pid == 0x200Eu16 {
+                SW_JOYCON[h] = (SW_JOYCON[h] +% 1u8) & 1u8;
+            }
+        }
+        _ => {}
     }
 }

@@ -186,7 +186,7 @@ pub fn ble_peripheral_add_attr_const(
     data: &const [u8],
     flags: u8,
 ) -> u16 {
-    let len: u8 = if data.len() > 255 { 255u8 } else { data.len() as u8 };
+    let len: u8 = data.len() as| u8 in 0..=255;
     let off: u16 = BLE_GATT_STORE_USED;
     let mut i: u8 = 0u8;
     while i < len && (BLE_GATT_STORE_USED < 384u16) {
@@ -248,7 +248,7 @@ pub fn ble_peripheral_read_store_u8(off: u16) -> u8 {
 }
 
 pub fn ble_peripheral_set_adv_data(data: &[u8], len: u8) {
-    let n: u8 = if len > 31u8 { 31u8 } else { len };
+    let n: u8 = len as| u8 in 0..=31;
     let mut i: u8 = 0u8;
     while i < n {
         BLE_ADV_DATA[i as u16] = data[i as u16];
@@ -258,7 +258,7 @@ pub fn ble_peripheral_set_adv_data(data: &[u8], len: u8) {
 }
 
 pub fn ble_peripheral_set_scan_rsp_data(data: &[u8], len: u8) {
-    let n: u8 = if len > 31u8 { 31u8 } else { len };
+    let n: u8 = len as| u8 in 0..=31;
     let mut i: u8 = 0u8;
     while i < n {
         BLE_SCAN_RSP[i as u16] = data[i as u16];
@@ -305,24 +305,17 @@ fn send_bringup_step() {
     } else {
         ADV_INTERVAL_DEFAULT
     };
-    let mut n: u8 = 0u8;
-    if BLE_BRINGUP == BR_RESET {
-        n = hci_cmd_reset(&mut BLE_HCI_TX_BUF);
-    } else if BLE_BRINGUP == BR_SET_EVENT_MASK {
-        n = hci_cmd_set_event_mask(&mut BLE_HCI_TX_BUF);
-    } else if BLE_BRINGUP == BR_LE_SET_EVENT_MASK {
-        n = hci_cmd_le_set_event_mask(&mut BLE_HCI_TX_BUF);
-    } else if BLE_BRINGUP == BR_READ_BD_ADDR {
-        n = hci_cmd_read_bd_addr(&mut BLE_HCI_TX_BUF);
-    } else if BLE_BRINGUP == BR_ADV_PARAMS {
-        n = hci_cmd_le_set_adv_params(&mut BLE_HCI_TX_BUF, interval);
-    } else if BLE_BRINGUP == BR_ADV_DATA {
-        n = hci_cmd_le_set_adv_data(&mut BLE_HCI_TX_BUF, &BLE_ADV_DATA, BLE_ADV_LEN);
-    } else if BLE_BRINGUP == BR_SCAN_RSP {
-        n = hci_cmd_le_set_scan_rsp_data(&mut BLE_HCI_TX_BUF, &BLE_SCAN_RSP, BLE_SCAN_RSP_LEN);
-    } else if BLE_BRINGUP == BR_ADV_ENABLE {
-        n = hci_cmd_le_set_adv_enable(&mut BLE_HCI_TX_BUF, true);
-    }
+    let n: u8 = match BLE_BRINGUP {
+        BR_RESET => hci_cmd_reset(&mut BLE_HCI_TX_BUF),
+        BR_SET_EVENT_MASK => hci_cmd_set_event_mask(&mut BLE_HCI_TX_BUF),
+        BR_LE_SET_EVENT_MASK => hci_cmd_le_set_event_mask(&mut BLE_HCI_TX_BUF),
+        BR_READ_BD_ADDR => hci_cmd_read_bd_addr(&mut BLE_HCI_TX_BUF),
+        BR_ADV_PARAMS => hci_cmd_le_set_adv_params(&mut BLE_HCI_TX_BUF, interval),
+        BR_ADV_DATA => hci_cmd_le_set_adv_data(&mut BLE_HCI_TX_BUF, &BLE_ADV_DATA, BLE_ADV_LEN),
+        BR_SCAN_RSP => hci_cmd_le_set_scan_rsp_data(&mut BLE_HCI_TX_BUF, &BLE_SCAN_RSP, BLE_SCAN_RSP_LEN),
+        BR_ADV_ENABLE => hci_cmd_le_set_adv_enable(&mut BLE_HCI_TX_BUF, true),
+        _ => 0u8,
+    };
     if n > 0u8 {
         let _ok: bool = stage_hci(n);
     }

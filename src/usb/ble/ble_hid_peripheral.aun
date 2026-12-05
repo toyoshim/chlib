@@ -229,7 +229,7 @@ pub fn ble_hid_peripheral_init(
     BH_ENCRYPTED = false;
     BH_NOTIFY = false;
     BH_HAS_BAT = enable_battery;
-    let rlen: u8 = if report_len > HID_REPORT_MAX { HID_REPORT_MAX } else { report_len };
+    let rlen: u8 = report_len as| u8 in 0..=32;
     BH_REPORT_LEN = rlen;
 
     ble_peripheral_reset_db();
@@ -285,7 +285,7 @@ pub fn ble_hid_peripheral_init(
     }
 
     // Build Scan Response: Complete Local Name
-    let nlen: u8 = if local_name.len() > 29 { 29u8 } else { local_name.len() as u8 };
+    let nlen: u8 = local_name.len() as| u8 in 0..=29;
     BH_TMP_SCAN[0] = 1u8 +% nlen;
     BH_TMP_SCAN[1] = HCI_AD_LOCAL_NAME_COMPLETE;
     let mut i: u8 = 0u8;
@@ -330,63 +330,65 @@ pub fn ble_hid_peripheral_poll_event(out_ev: &mut BleHidEvent) -> bool {
     if !ble_peripheral_poll_event(&mut bev) {
         return false;
     }
-    if bev.kind == BLE_EV_ADVERTISING {
-        out_ev.kind = BLE_HID_EV_READY;
-        out_ev.flag = true;
-        return true;
-    }
-    if bev.kind == BLE_EV_CONNECTED {
-        BH_ENCRYPTED = false;
-        BH_NOTIFY = false;
-        out_ev.kind = BLE_HID_EV_CONNECTED;
-        out_ev.flag = true;
-        return true;
-    }
-    if bev.kind == BLE_EV_DISCONNECTED {
-        BH_ENCRYPTED = false;
-        BH_NOTIFY = false;
-        out_ev.kind = BLE_HID_EV_DISCONNECTED;
-        out_ev.flag = false;
-        return true;
-    }
-    if bev.kind == BLE_EV_ENCRYPTED {
-        BH_ENCRYPTED = bev.flag;
-        if bev.flag {
-            let cccd0: u8 = ble_peripheral_read_store_u8(BH_CCCD_OFF);
-            if (cccd0 & 0x01u8) != 0u8 && !BH_NOTIFY {
-                BH_NOTIFY = true;
-                out_ev.kind = BLE_HID_EV_NOTIFY_ENABLED;
-                out_ev.flag = true;
-                return true;
-            }
-        } else {
+    match bev.kind {
+        BLE_EV_ADVERTISING => {
+            out_ev.kind = BLE_HID_EV_READY;
+            out_ev.flag = true;
+            true
+        }
+        BLE_EV_CONNECTED => {
+            BH_ENCRYPTED = false;
             BH_NOTIFY = false;
+            out_ev.kind = BLE_HID_EV_CONNECTED;
+            out_ev.flag = true;
+            true
         }
-        return false;
-    }
-    if bev.kind == BLE_EV_ATTR_WRITE {
-        if bev.handle == H_HID_REPORT_CCCD && bev.val_len >= 1u8 {
-            let now: bool = (ble_peripheral_read_store_u8(BH_CCCD_OFF) & 0x01u8) != 0u8;
-            if now != BH_NOTIFY {
-                BH_NOTIFY = now;
-                out_ev.kind = BLE_HID_EV_NOTIFY_ENABLED;
-                out_ev.flag = now;
-                return true;
+        BLE_EV_DISCONNECTED => {
+            BH_ENCRYPTED = false;
+            BH_NOTIFY = false;
+            out_ev.kind = BLE_HID_EV_DISCONNECTED;
+            out_ev.flag = false;
+            true
+        }
+        BLE_EV_ENCRYPTED => {
+            BH_ENCRYPTED = bev.flag;
+            if bev.flag {
+                let cccd0: u8 = ble_peripheral_read_store_u8(BH_CCCD_OFF);
+                if (cccd0 & 0x01u8) != 0u8 && !BH_NOTIFY {
+                    BH_NOTIFY = true;
+                    out_ev.kind = BLE_HID_EV_NOTIFY_ENABLED;
+                    out_ev.flag = true;
+                    return true;
+                }
+            } else {
+                BH_NOTIFY = false;
             }
+            false
         }
-        return false;
+        BLE_EV_ATTR_WRITE => {
+            if bev.handle == H_HID_REPORT_CCCD && bev.val_len >= 1u8 {
+                let now: bool = (ble_peripheral_read_store_u8(BH_CCCD_OFF) & 0x01u8) != 0u8;
+                if now != BH_NOTIFY {
+                    BH_NOTIFY = now;
+                    out_ev.kind = BLE_HID_EV_NOTIFY_ENABLED;
+                    out_ev.flag = now;
+                    return true;
+                }
+            }
+            false
+        }
+        BLE_EV_SENT => {
+            out_ev.kind = BLE_HID_EV_SENT;
+            out_ev.flag = true;
+            true
+        }
+        BLE_EV_BOND_SAVED => {
+            out_ev.kind = BLE_HID_EV_BOND_SAVED;
+            out_ev.flag = true;
+            true
+        }
+        _ => false,
     }
-    if bev.kind == BLE_EV_SENT {
-        out_ev.kind = BLE_HID_EV_SENT;
-        out_ev.flag = true;
-        return true;
-    }
-    if bev.kind == BLE_EV_BOND_SAVED {
-        out_ev.kind = BLE_HID_EV_BOND_SAVED;
-        out_ev.flag = true;
-        return true;
-    }
-    false
 }
 
 pub fn ble_hid_peripheral_send_report(report: &[u8], len: u8) -> bool {
