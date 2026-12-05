@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 448" width="760" height="448" role="img" aria-label="CH559 ROM Size Comparison: Aun vs C (SDCC 4.5.0)">
+  <style>
+    :root {
+      --bg: #ffffff;
+      --card-border: #d0d7de;
+      --fg: #1f2328;
+      --muted: #656d76;
+      --grid: #eaeef2;
+      --aun: #2563eb;
+      --sdcc: #94a3b8;
+      --good: #16a34a;
+      --pill-bg: #dcfce7;
+      --pill-fg: #166534;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --card-border: #30363d;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --grid: #21262d;
+        --aun: #3b82f6;
+        --sdcc: #6e7681;
+        --good: #4ade80;
+        --pill-bg: #14532d;
+        --pill-fg: #86efac;
+      }
+    }
+    text {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+  </style>
+
+  <!-- Card background -->
+  <rect x="1" y="1" width="758" height="446" rx="10" fill="var(--bg)" stroke="var(--card-border)" stroke-width="1"/>
+
+  <!-- Title & Legend -->
+  <text x="24" y="34" font-size="16" font-weight="700" fill="var(--fg)">CH559 Firmware ROM Size: Aun vs C (SDCC 4.5.0)</text>
+  <text x="24" y="53" font-size="12" fill="var(--muted)">All 7 examples compiled for CH559 (MCS-51, release / --opt-code-speed) — smaller is better</text>
+
+  <rect x="524" y="21" width="12" height="12" rx="2" fill="var(--aun)"/>
+  <text x="542" y="31" font-size="12" font-weight="600" fill="var(--fg)">Aun (aa46b3b)</text>
+  <rect x="646" y="21" width="12" height="12" rx="2" fill="var(--sdcc)"/>
+  <text x="664" y="31" font-size="12" fill="var(--muted)">SDCC 4.5.0</text>
+
+  <!-- Section 1: 6 examples (scale: 0..10,000 B -> x=168..608, width=440px, 0.044 px/B) -->
+  <text x="24" y="82" font-size="11" font-weight="600" fill="var(--muted)">CORE &amp; USB DEVICE EXAMPLES (0 – 10 KB SCALE)</text>
+  <line x1="168" y1="90" x2="168" y2="314" stroke="var(--grid)" stroke-width="1"/>
+  <line x1="278" y1="90" x2="278" y2="314" stroke="var(--grid)" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="388" y1="90" x2="388" y2="314" stroke="var(--grid)" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="498" y1="90" x2="498" y2="314" stroke="var(--grid)" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="608" y1="90" x2="608" y2="314" stroke="var(--grid)" stroke-width="1" stroke-dasharray="3,3"/>
+
+  <!-- Row 1: timer3_example (1,182 vs 3,373 -> 52.0px vs 148.4px) -->
+  <text x="24" y="113" font-size="12" class="mono" fill="var(--fg)">timer3_example</text>
+  <rect x="168" y="96" width="52" height="12" rx="2" fill="var(--aun)"/>
+  <text x="226" y="106" font-size="11" font-weight="600" class="mono" fill="var(--fg)">1,182 B</text>
+  <rect x="168" y="111" width="148.4" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
+  <text x="322" y="120" font-size="11" class="mono" fill="var(--muted)">3,373 B</text>
+  <rect x="676" y="99" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
+  <text x="706" y="113" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-65.0%</text>
+
+  <!-- Row 2: i2c_host_example (3,247 vs 5,392 -> 142.9px vs 237.2px) -->
+  <text x="24" y="150" font-size="12" class="mono" fill="var(--fg)">i2c_host_example</text>
+  <rect x="168" y="133" width="142.9" height="12" rx="2" fill="var(--aun)"/>
+  <text x="317" y="143" font-size="11" font-weight="600" class="mono" fill="var(--fg)">3,247 B</text>
+  <rect x="168" y="148" width="237.2" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
+  <text x="411" y="157" font-size="11" class="mono" fill="var(--muted)">5,392 B</text>
+  <rect x="676" y="136" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
+  <text x="706" y="150" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-39.8%</text>
+
+  <!-- Row 3: i2c_device_example (3,527 vs 5,605 -> 155.2px vs 246.6px) -->
+  <text x="24" y="187" font-size="12" class="mono" fill="var(--fg)">i2c_device_example</text>
+  <rect x="168" y="170" width="155.2" height="12" rx="2" fill="var(--aun)"/>
+  <text x="329" y="180" font-size="11" font-weight="600" class="mono" fill="var(--fg)">3,527 B</text>
+  <rect x="168" y="185" width="246.6" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
+  <text x="421" y="194" font-size="11" class="mono" fill="var(--muted)">5,605 B</text>
+  <rect x="676" y="173" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
+  <text x="706" y="187" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-37.1%</text>
+
+  <!-- Row 4: aes_example (3,781 vs 6,577 -> 166.4px vs 289.4px) -->
+  <text x="24" y="224" font-size="12" class="mono" fill="var(--fg)">aes_example</text>
+  <rect x="168" y="207" width="166.4" height="12" rx="2" fill="var(--aun)"/>
+  <text x="340" y="217" font-size="11" font-weight="600" class="mono" fill="var(--fg)">3,781 B</text>
+  <rect x="168" y="222" width="289.4" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
+  <text x="463" y="231" font-size="11" class="mono" fill="var(--muted)">6,577 B</text>
+  <rect x="676" y="210" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
+  <text x="706" y="224" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-42.5%</text>
+
+  <!-- Row 5: hid_example (4,675 vs 7,809 -> 205.7px vs 343.6px) -->
+  <text x="24" y="261" font-size="12" class="mono" fill="var(--fg)">hid_example</text>
+  <rect x="168" y="244" width="205.7" height="12" rx="2" fill="var(--aun)"/>
+  <text x="380" y="254" font-size="11" font-weight="600" class="mono" fill="var(--fg)">4,675 B</text>
+  <rect x="168" y="259" width="343.6" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
+  <text x="518" y="268" font-size="11" class="mono" fill="var(--muted)">7,809 B</text>
+  <rect x="676" y="247" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
+  <text x="706" y="261" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-40.1%</text>
+
+  <!-- Row 6: cdc_example (5,075 vs 8,965 -> 223.3px vs 394.5px) -->
+  <text x="24" y="298" font-size="12" class="mono" fill="var(--fg)">cdc_example</text>
+  <rect x="168" y="281" width="223.3" height="12" rx="2" fill="var(--aun)"/>
+  <text x="397" y="291" font-size="11" font-weight="600" class="mono" fill="var(--fg)">5,075 B</text>
+  <rect x="168" y="296" width="394.5" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
+  <text x="569" y="305" font-size="11" class="mono" fill="var(--muted)">8,965 B</text>
+  <rect x="676" y="284" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
+  <text x="706" y="298" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-43.4%</text>
+
+  <!-- Divider -->
+  <line x1="24" y1="326" x2="736" y2="326" stroke="var(--grid)" stroke-width="1"/>
+
+  <!-- Section 2: ble_example (scale: 0..48,000 B -> x=168..608, width=440px, 0.009167 px/B) -->
+  <text x="24" y="346" font-size="11" font-weight="600" fill="var(--muted)">FULL BLE HID PERIPHERAL STACK (0 – 48 KB SCALE)</text>
+  <text x="24" y="376" font-size="12" class="mono" fill="var(--fg)">ble_example</text>
+  <rect x="168" y="359" width="324.9" height="12" rx="2" fill="var(--aun)"/>
+  <text x="499" y="369" font-size="11" font-weight="600" class="mono" fill="var(--fg)">35,445 B</text>
+  <rect x="168" y="374" width="392.3" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
+  <text x="566" y="383" font-size="11" class="mono" fill="var(--muted)">42,791 B</text>
+  <rect x="676" y="362" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
+  <text x="706" y="376" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-17.2%</text>
+
+  <!-- Footer summary -->
+  <line x1="24" y1="402" x2="736" y2="402" stroke="var(--card-border)" stroke-width="1"/>
+  <text x="24" y="422" font-size="12" fill="var(--muted)">
+    Total (7 examples): <tspan font-weight="700" class="mono" fill="var(--fg)">56,932 B</tspan> vs <tspan class="mono">80,512 B</tspan>
+    <tspan font-weight="700" class="mono" fill="var(--good)"> (-29.3%, -23.6 KB)</tspan>
+  </text>
+  <text x="24" y="438" font-size="11" fill="var(--muted)">
+    Pure CPU speed on sim559 — AES-128: <tspan font-weight="600" class="mono" fill="var(--fg)">66,175</tspan> vs <tspan class="mono">119,050 cyc</tspan> (<tspan font-weight="600" fill="var(--good)">1.80x faster</tspan>) · I2C Timer0 ISR: <tspan font-weight="600" class="mono" fill="var(--fg)">90.9</tspan> vs <tspan class="mono">93.4 cyc/IRQ</tspan>
+  </text>
+</svg>

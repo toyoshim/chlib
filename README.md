@@ -15,6 +15,12 @@ CH559 Peripheral Library written in [Aun](https://github.com/toyoshim-i/aun).
 - **Static memory layout (*Uchiguri*)**: explicit Harvard memory spaces (`Data`, `XData`, `Sfr`, `Sbit`, `Code`), whole-program static RAM overlay allocation without stack frames, and compile-time stack-depth verification.
 - **ISR safety & integrated testing**: `#[interrupt]` / `#[owned_by(...)]` / lock-free `Queue<T, N>` contracts, plus a built-in host IR interpreter (`aun test`).
 
+### Why Aun? (ROM Size & Speed vs Legacy C / SDCC 4.5.0)
+
+Across all 7 CH559 examples, Aun reduces total firmware ROM by **29.3% (-23.6 KB)** while also outperforming SDCC 4.5.0 in pure CPU compute speed (**1.80x faster** AES-128, faster I2C Timer0 ISR):
+
+![CH559 Firmware ROM Size: Aun vs C (SDCC 4.5.0)](docs/rom_size_comparison.svg)
+
 ## Build & Test
 
 ### Prerequisites
@@ -37,7 +43,7 @@ cargo build --manifest-path third_party/aun/Cargo.toml --bin aun --release
 Pure hardware-independent modules (`aes`, `hci`, `l2cap`, `att`, `hid_types`) include `#[test]` unit tests executed on the Aun host interpreter via [aun.toml](aun.toml):
 
 ```sh
-make -f example/Makefile.aun test
+make test
 # or directly:
 ./third_party/aun/target/release/aun test aun.toml
 ```
@@ -45,12 +51,12 @@ make -f example/Makefile.aun test
 ### Build All 7 CH559 Firmware Examples (`aun build`)
 
 ```sh
-make -f example/Makefile.aun all
+make all
 # Individual example:
-make -f example/Makefile.aun ble_example
+make ble_example
 ```
 
-Outputs (`.ihx`, `.bin`, `.asm`, `.sym`) are written to `example/build/aun/`.
+Outputs (`.ihx`, `.bin`, `.asm`, `.sym`) are written to `build/aun/`.
 
 ### Run `sim559` Hardware-Simulation Tests
 
