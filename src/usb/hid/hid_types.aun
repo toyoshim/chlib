@@ -69,46 +69,37 @@ pub struct UsbInfo {
     get_report_length: u8,
 }
 
+impl HidInfo {
+    pub fn clear_fields(&mut self) {
+        self.report_size = 0u16;
+        for i in 0u8..6u8 {
+            self.axis[i as u16] = 0xFFFFu16;
+            self.axis_size[i as u16] = 0u8;
+            self.axis_shift[i as u16] = 0u8;
+            self.axis_sign[i as u16] = false;
+            self.axis_polarity[i as u16] = false;
+        }
+        self.hat = 0xFFFFu16;
+        for d in 0u8..4u8 {
+            self.dpad[d as u16] = 0xFFFFu16;
+        }
+        for b in 0u8..13u8 {
+            self.button[b as u16] = 0xFFFFu16;
+        }
+        self.report_id = 0u8;
+    }
+}
+
+impl UsbInfo {
+    pub fn clear(&mut self) {
+        *self = Self { .. };
+    }
+}
+
 pub fn hid_info_clear_fields(info: &mut HidInfo) {
-    info.report_size = 0u16;
-    let mut i: u8 = 0u8;
-    while i < 6u8 {
-        info.axis[i as u16] = 0xFFFFu16;
-        info.axis_size[i as u16] = 0u8;
-        info.axis_shift[i as u16] = 0u8;
-        info.axis_sign[i as u16] = false;
-        info.axis_polarity[i as u16] = false;
-        i = i +% 1u8;
-    }
-    info.hat = 0xFFFFu16;
-    let mut d: u8 = 0u8;
-    while d < 4u8 {
-        info.dpad[d as u16] = 0xFFFFu16;
-        d = d +% 1u8;
-    }
-    let mut b: u8 = 0u8;
-    while b < 13u8 {
-        info.button[b as u16] = 0xFFFFu16;
-        b = b +% 1u8;
-    }
-    info.report_id = 0u8;
+    info.clear_fields();
 }
 
 pub fn usb_info_clear(info: &mut UsbInfo) {
-    info.dev_class = 0u8;
-    info.subclass = 0u8;
-    info.protocol = 0u8;
-    info.vid = 0u16;
-    info.pid = 0u16;
-    info.bcd_device = 0u16;
-    info.ep_max_packet_size = 0u16;
-    info.ep_out = 0u8;
-    info.ep_in = 0u8;
-    info.drv_state = 0u8;
-    info.cmd_count = 0u8;
-    info.intf_no = 0u8;
-    info.tick = 0u16;
-    info.wait = 0u16;
-    info.get_report_value = 0u16;
-    info.get_report_length = 0u8;
+    info.clear();
 }

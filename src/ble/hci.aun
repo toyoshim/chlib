@@ -60,49 +60,48 @@ pub fn hci_cmd_set_event_mask(out: &mut [u8]) -> u8 {
 }
 
 pub fn hci_cmd_le_set_event_mask(out: &mut [u8]) -> u8 {
-    write_cmd_hdr(out, HCI_OPCODE_LE_SET_EVENT_MASK, 8u8);
-    out[3] = 0x1Fu8;
-    let mut i: u8 = 4u8;
-    while i < 11u8 {
-        out[i as u16] = 0x00u8;
-        i = i +% 1u8;
+    let mut cur: CursorMut = CursorMut::new(out);
+    cur.write_u8((HCI_OPCODE_LE_SET_EVENT_MASK & 0xFFu16) as u8);
+    cur.write_u8((HCI_OPCODE_LE_SET_EVENT_MASK >> 8u16) as u8);
+    cur.write_u8(8u8);
+    cur.write_u8(0x1Fu8);
+    for _i in 0u8..7u8 {
+        cur.write_u8(0x00u8);
     }
     11u8
 }
 
 pub fn hci_cmd_le_set_adv_params(out: &mut [u8], interval: u16) -> u8 {
-    write_cmd_hdr(out, HCI_OPCODE_LE_SET_ADV_PARAMS, 15u8);
     let lo: u8 = (interval & 0xFFu16) as u8;
     let hi: u8 = (interval >> 8u16) as u8;
-    out[3] = lo;
-    out[4] = hi;
-    out[5] = lo;
-    out[6] = hi;
-    out[7] = 0x00u8;  // ADV_IND (connectable undirected)
-    out[8] = 0x00u8;  // own_addr_type = public
-    out[9] = 0x00u8;  // peer_addr_type = public
-    let mut i: u8 = 10u8;
-    while i < 16u8 {
-        out[i as u16] = 0x00u8;
-        i = i +% 1u8;
+    let mut cur: CursorMut = CursorMut::new(out);
+    cur.write_u8((HCI_OPCODE_LE_SET_ADV_PARAMS & 0xFFu16) as u8);
+    cur.write_u8((HCI_OPCODE_LE_SET_ADV_PARAMS >> 8u16) as u8);
+    cur.write_u8(15u8);
+    cur.write_u8(lo);
+    cur.write_u8(hi);
+    cur.write_u8(lo);
+    cur.write_u8(hi);
+    for _i in 0u8..9u8 {
+        cur.write_u8(0x00u8);
     }
-    out[16] = 0x07u8; // channel_map = all 37/38/39
-    out[17] = 0x00u8; // filter_policy = allow all
+    cur.write_u8(0x07u8); // channel_map = all 37/38/39
+    cur.write_u8(0x00u8); // filter_policy = allow all
     18u8
 }
 
 fn fill_adv_payload(out: &mut [u8], opcode: u16, payload: &[u8], plen: u8) -> u8 {
     let n: u8 = plen as| u8 in 0..=31;
-    write_cmd_hdr(out, opcode, 32u8);
-    out[3] = n;
-    let mut i: u8 = 0u8;
-    while i < n {
-        out[(4u8 +% i) as u16] = payload[i as u16];
-        i = i +% 1u8;
+    let mut cur: CursorMut = CursorMut::new(out);
+    cur.write_u8((opcode & 0xFFu16) as u8);
+    cur.write_u8((opcode >> 8u16) as u8);
+    cur.write_u8(32u8);
+    cur.write_u8(n);
+    for i in 0u8..n {
+        cur.write_u8(payload[i as u16]);
     }
-    while i < 31u8 {
-        out[(4u8 +% i) as u16] = 0u8;
-        i = i +% 1u8;
+    for _i in n..31u8 {
+        cur.write_u8(0u8);
     }
     35u8
 }

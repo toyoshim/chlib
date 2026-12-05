@@ -17,9 +17,17 @@ pub fn l2cap_parse(data: &[u8], size: u16, out: &mut L2capPkt) -> bool {
     if size < L2CAP_HDR_SIZE {
         return false;
     }
-    let handle_flags: u16 = (data[0] as u16) | ((data[1] as u16) << 8u16);
-    let l2_len: u16 = (data[4] as u16) | ((data[5] as u16) << 8u16);
-    let cid: u16 = (data[6] as u16) | ((data[7] as u16) << 8u16);
+    let mut cur: Cursor = Cursor::new(data);
+    let h_lo: u8 = cur.next_u8();
+    let h_hi: u8 = cur.next_u8();
+    cur.skip(2u8); // ACL length
+    let l_lo: u8 = cur.next_u8();
+    let l_hi: u8 = cur.next_u8();
+    let c_lo: u8 = cur.next_u8();
+    let c_hi: u8 = cur.next_u8();
+    let handle_flags: u16 = (h_lo as u16) | ((h_hi as u16) << 8u16);
+    let l2_len: u16 = (l_lo as u16) | ((l_hi as u16) << 8u16);
+    let cid: u16 = (c_lo as u16) | ((c_hi as u16) << 8u16);
     if size < (L2CAP_HDR_SIZE +% l2_len) {
         return false;
     }
@@ -39,18 +47,17 @@ pub fn l2cap_build(
 ) -> u16 {
     let hf: u16 = (handle & 0x0FFFu16) | 0x2000u16;
     let acl_len: u16 = 4u16 +% payload_len;
-    out[0] = (hf & 0xFFu16) as u8;
-    out[1] = (hf >> 8u16) as u8;
-    out[2] = (acl_len & 0xFFu16) as u8;
-    out[3] = (acl_len >> 8u16) as u8;
-    out[4] = (payload_len & 0xFFu16) as u8;
-    out[5] = (payload_len >> 8u16) as u8;
-    out[6] = (cid & 0xFFu16) as u8;
-    out[7] = (cid >> 8u16) as u8;
-    let mut i: u16 = 0u16;
-    while i < payload_len {
-        out[L2CAP_HDR_SIZE +% i] = payload[i];
-        i = i +% 1u16;
+    let mut cur: CursorMut = CursorMut::new(out);
+    cur.write_u8((hf & 0xFFu16) as u8);
+    cur.write_u8((hf >> 8u16) as u8);
+    cur.write_u8((acl_len & 0xFFu16) as u8);
+    cur.write_u8((acl_len >> 8u16) as u8);
+    cur.write_u8((payload_len & 0xFFu16) as u8);
+    cur.write_u8((payload_len >> 8u16) as u8);
+    cur.write_u8((cid & 0xFFu16) as u8);
+    cur.write_u8((cid >> 8u16) as u8);
+    for i in 0u16..payload_len {
+        cur.write_u8(payload[i]);
     }
     L2CAP_HDR_SIZE +% payload_len
 }

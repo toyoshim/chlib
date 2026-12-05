@@ -1401,30 +1401,30 @@ pub fn main() {
     BUF_A[0] = ATT_OP_EXCHANGE_MTU_REQ;
     BUF_A[1] = 23u8;
     BUF_A[2] = 0u8;
-    let r_mtu: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, false, &BUF_A, 0u16, 3u8, &mut BUF_B, 64u8);
+    let r_mtu: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, false, &BUF_A, 3u8, &mut BUF_B, 64u8);
     let ok_mtu: bool = r_mtu == 3u8 && BUF_B[0] == ATT_OP_EXCHANGE_MTU_RSP && BUF_B[1] == 23u8;
 
     BUF_A[0] = ATT_OP_READ_BY_GROUP_TYPE_REQ;
     BUF_A[1] = 1u8; BUF_A[2] = 0u8;
     BUF_A[3] = 0xFFu8; BUF_A[4] = 0xFFu8;
     BUF_A[5] = 0x00u8; BUF_A[6] = 0x28u8;
-    let r_grp: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, false, &BUF_A, 0u16, 7u8, &mut BUF_B, 64u8);
+    let r_grp: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, false, &BUF_A, 7u8, &mut BUF_B, 64u8);
     let ok_grp: bool = r_grp == 8u8 && BUF_B[0] == ATT_OP_READ_BY_GROUP_TYPE_RSP && BUF_B[2] == 1u8 && BUF_B[4] == 3u8;
 
     // Read encrypted handle 3 without encryption -> ATT_ERR_INSUFFICIENT_ENCRYPTION
     BUF_A[0] = ATT_OP_READ_REQ;
     BUF_A[1] = 3u8; BUF_A[2] = 0u8;
-    let r_enc_deny: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, false, &BUF_A, 0u16, 3u8, &mut BUF_B, 64u8);
+    let r_enc_deny: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, false, &BUF_A, 3u8, &mut BUF_B, 64u8);
     let ok_enc_deny: bool = r_enc_deny == 5u8 && BUF_B[0] == ATT_OP_ERROR_RSP && BUF_B[4] == ATT_ERR_INSUFFICIENT_ENCRYPTION;
 
     // Write encrypted handle 3 with encryption -> WRITE_RSP, then read back
     BUF_A[0] = ATT_OP_WRITE_REQ;
     BUF_A[1] = 3u8; BUF_A[2] = 0u8;
     BUF_A[3] = 0x5Au8; BUF_A[4] = 0xA5u8;
-    let r_wr: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, true, &BUF_A, 0u16, 5u8, &mut BUF_B, 64u8);
+    let r_wr: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, true, &BUF_A, 5u8, &mut BUF_B, 64u8);
     BUF_A[0] = ATT_OP_READ_REQ;
     BUF_A[1] = 3u8; BUF_A[2] = 0u8;
-    let r_rd: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, true, &BUF_A, 0u16, 3u8, &mut BUF_B, 64u8);
+    let r_rd: u8 = att_dispatch(&ATT_DB, 3u8, &mut ATT_STORE, 23u8, true, &BUF_A, 3u8, &mut BUF_B, 64u8);
     let ok_rw: bool = r_wr == 1u8 && r_rd == 3u8 && BUF_B[0] == ATT_OP_READ_RSP && BUF_B[1] == 0x5Au8 && BUF_B[2] == 0xA5u8;
 
     if ok_mtu && ok_grp && ok_enc_deny && ok_rw {
@@ -1436,32 +1436,24 @@ pub fn main() {
     // 4. SMP Legacy Just Works pairing + Phase 3 key distribution + LTK lookup
     let peer_addr: [u8; 6] = [0x01u8, 0x02u8, 0x03u8, 0x04u8, 0x05u8, 0x06u8];
     let own_addr: [u8; 6] = [0x11u8, 0x22u8, 0x33u8, 0x44u8, 0x55u8, 0x66u8];
-    smp_init(&mut SMP_SESS, &peer_addr, 0u16, 0u8, &own_addr, 0u8, 0u32);
+    SMP_SESS.init(&peer_addr, 0u8, &own_addr, 0u8, 0u32);
 
     // Pairing Request (Just Works: IO=NoInputNoOutput, bonding=1)
     BUF_A[0] = SMP_OP_PAIRING_REQUEST;
     BUF_A[1] = 0x03u8; BUF_A[2] = 0x00u8; BUF_A[3] = SMP_AUTH_BONDING;
     BUF_A[4] = 16u8; BUF_A[5] = 0x00u8; BUF_A[6] = 0x01u8;
-    let r_preq: u8 = smp_handle_pdu(&mut SMP_SESS, &BUF_A, 0u16, 7u8, &mut BUF_B, 64u8);
+    let r_preq: u8 = SMP_SESS.handle_pdu(&BUF_A, 7u8, &mut BUF_B, 64u8);
     let ok_preq: bool = r_preq == 7u8 && BUF_B[0] == SMP_OP_PAIRING_RESPONSE && SMP_SESS.smp_state == SMP_STATE_AWAITING_CONFIRM;
 
     // Phase 3 PDUs (Encryption Info + Master Identification) + LTK lookup
-    let p3_a: u8 = smp_next_phase3_pdu(&mut SMP_SESS, &mut BUF_A, 64u8);
-    let p3_b: u8 = smp_next_phase3_pdu(&mut SMP_SESS, &mut BUF_B, 64u8);
-    let p3_c: u8 = smp_next_phase3_pdu(&mut SMP_SESS, &mut BUF_B, 64u8);
+    let p3_a: u8 = SMP_SESS.next_phase3_pdu(&mut BUF_A, 64u8);
+    let p3_b: u8 = SMP_SESS.next_phase3_pdu(&mut BUF_B, 64u8);
+    let p3_c: u8 = SMP_SESS.next_phase3_pdu(&mut BUF_B, 64u8);
     let mut ltk_out: [u8; 16] = [0u8; 16];
-    let mut ediv: [u8; 2] = [0u8; 2];
-    let mut rand8: [u8; 8] = [0u8; 8];
-    ediv[0] = BUF_B[1]; ediv[1] = BUF_B[2];
-    let mut k: u16 = 0u16;
-    while k < 8u16 {
-        rand8[k] = BUF_B[3u16 +% k];
-        k = k +% 1u16;
-    }
     let ok_ltk: bool = p3_a == 17u8 && BUF_A[0] == SMP_OP_ENCRYPTION_INFO
         && p3_b == 11u8 && BUF_B[0] == SMP_OP_MASTER_IDENTIFICATION
         && p3_c == 0u8
-        && smp_lookup_ltk(&SMP_SESS, &ediv, 0u16, &rand8, 0u16, &mut ltk_out);
+        && SMP_SESS.lookup_ltk(&BUF_B[1u16..3u16], &BUF_B[3u16..11u16], &mut ltk_out);
 
     if ok_preq && ok_ltk {
         serial_println("SMP:PASS");

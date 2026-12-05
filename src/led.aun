@@ -66,65 +66,88 @@ const LED_SHOTS: [u8; 120] = [
     LED_OFF, LED_ON, LED_OFF, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END, LED_END,
 ];
 
-static mut LED_PORT: u8 in Data = 0u8;
-static mut LED_PIN: u8 in Data = 0u8;
-static mut LED_MODE: u8 in Data = 0u8;
-static mut LED_SHOT: u8 in Data = LED_END;
-static mut LED_SHOT_START: u16 in Data = 0u16;
-static mut LED_SHOT_PHASE: u8 in Data = 0u8;
-static mut LED_POLARITY: u8 in Data = 0u8;
+machine LedCtrl {
+    port: u8,
+    pin: u8,
+    polarity: u8,
+    mode: u8,
 
-fn led_drive(st: u8) {
-    let lvl: Level = if st == LED_POLARITY {
-        Level::High
-    } else {
-        Level::Low
+    state Continuous;
+    state OneShot {
+        shot: u8,
+        phase: u8,
+        start_ms: u16,
     };
-    digital_write(LED_PORT, LED_PIN, lvl);
+
+    initial Continuous;
+
+    transitions {
+        Continuous -> OneShot | Continuous;
+        OneShot    -> Continuous | OneShot;
+    }
+
+    fn drive(&self, st: u8) {
+        let lvl: Level = if st == self.polarity {
+            Level::High
+        } else {
+            Level::Low
+        };
+        digital_write(self.port, self.pin, lvl);
+    }
+
+    on Continuous {
+        fn poll(&mut self) {
+            let phase: u16 = (timer3_tick_msec() / 125u16) & 7u16;
+            let m: u8 = self.mode as| u8 in 0..=6;
+            let idx: u16 = ((m as u16) << 3u16) | phase;
+            self.drive(LED_PATTERNS[idx]);
+        }
+    }
+
+    on OneShot {
+        fn poll(&mut self) {
+            if !timer3_tick_msec_between(self.start_ms, self.start_ms +% 50u16) {
+                self.phase = self.phase +% 1u8;
+                if self.phase >= 20u8 {
+                    self.drive(LED_END);
+                    goto Continuous;
+                }
+                let idx: u16 = ((self.shot as u16) * 20u16) +% (self.phase as u16);
+                let st: u8 = LED_SHOTS[idx];
+                self.drive(st);
+                if st == LED_END {
+                    goto Continuous;
+                }
+                self.start_ms = timer3_tick_msec();
+            }
+        }
+    }
 }
 
+static mut LED: LedCtrl in Data;
+
 pub fn led_init(port: u8, pin: u8, polarity: Level) {
-    LED_PORT = port;
-    LED_PIN = pin;
-    LED_MODE = 0u8;
-    LED_SHOT = LED_END;
-    LED_POLARITY = if polarity == Level::High { LED_ON } else { LED_OFF };
+    LED.port = port;
+    LED.pin = pin;
+    LED.mode = 0u8;
+    LED.polarity = if polarity == Level::High { LED_ON } else { LED_OFF };
+    LED.goto(Continuous);
     pin_mode(port, pin, PinMode::Output);
     timer3_tick_init();
 }
 
 pub fn led_mode(mode: LedMode) {
-    LED_MODE = (mode as u8) & 7u8;
+    LED.mode = (mode as u8) & 7u8;
 }
 
 pub fn led_oneshot(shot: LedShot) {
-    LED_SHOT = shot as u8;
-    LED_SHOT_START = timer3_tick_msec();
-    LED_SHOT_PHASE = 0u8;
+    LED.goto(OneShot {
+        shot: shot as u8,
+        phase: 0u8,
+        start_ms: timer3_tick_msec(),
+    });
 }
 
 pub fn led_poll() {
-    if LED_SHOT != LED_END {
-        if !timer3_tick_msec_between(LED_SHOT_START, LED_SHOT_START +% 50u16) {
-            LED_SHOT_PHASE = LED_SHOT_PHASE +% 1u8;
-            if LED_SHOT_PHASE >= 20u8 {
-                LED_SHOT = LED_END;
-                led_drive(LED_END);
-                return;
-            }
-            let idx: u16 = ((LED_SHOT as u16) * 20u16) +% (LED_SHOT_PHASE as u16);
-            let st: u8 = LED_SHOTS[idx];
-            if st == LED_END {
-                LED_SHOT = LED_END;
-            } else {
-                LED_SHOT_START = timer3_tick_msec();
-            }
-            led_drive(st);
-        }
-        return;
-    }
-    let phase: u16 = (timer3_tick_msec() / 125u16) & 7u16;
-    let m: u8 = LED_MODE as| u8 in 0..=6;
-    let idx: u16 = ((m as u16) << 3u16) | phase;
-    led_drive(LED_PATTERNS[idx]);
+    LED.poll();
 }

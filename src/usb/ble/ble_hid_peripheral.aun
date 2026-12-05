@@ -145,25 +145,23 @@ fn load_gatt_table(
     report_map: &const [u8],
     rlen: u8,
 ) {
-    let mut p: u16 = 0u16;
+    let mut cur: Cursor = Cursor::new(tbl);
     loop {
-        let h_lo: u8 = tbl[p];
+        let h_lo: u8 = cur.next_u8();
         if h_lo == 0u8 {
             break;
         }
         let handle: u16 = h_lo as u16;
-        let uuid: u16 = (tbl[p +% 1u16] as u16) | ((tbl[p +% 2u16] as u16) << 8u16);
-        let flags: u8 = tbl[p +% 3u16];
-        let tag: u8 = tbl[p +% 4u16];
-        p = p +% 5u16;
+        let u_lo: u8 = cur.next_u8();
+        let u_hi: u8 = cur.next_u8();
+        let uuid: u16 = (u_lo as u16) | ((u_hi as u16) << 8u16);
+        let flags: u8 = cur.next_u8();
+        let tag: u8 = cur.next_u8();
 
         if tag < 0xE0u8 {
-            let mut k: u8 = 0u8;
-            while k < tag {
-                BH_TMP_SMALL[k as u16] = tbl[p +% (k as u16)];
-                k = k +% 1u8;
+            for k in 0u8..tag {
+                BH_TMP_SMALL[k as u16] = cur.next_u8();
             }
-            p = p +% (tag as u16);
             let _o: u16 = ble_peripheral_add_attr(handle, uuid, &BH_TMP_SMALL, tag, flags);
         } else if tag < 0xF0u8 {
             let _o: u16 = ble_peripheral_add_attr_zero(handle, uuid, tag & 0x0Fu8, flags);
@@ -320,13 +318,7 @@ pub fn ble_hid_peripheral_clear_bond() {
 }
 
 pub fn ble_hid_peripheral_poll_event(out_ev: &mut BleHidEvent) -> bool {
-    let mut bev: BlePeripheralEvent = BlePeripheralEvent {
-        kind: BLE_EV_NONE,
-        flag: false,
-        handle: 0u16,
-        val_off: 0u16,
-        val_len: 0u8,
-    };
+    let mut bev: BlePeripheralEvent = BlePeripheralEvent { .. };
     if !ble_peripheral_poll_event(&mut bev) {
         return false;
     }

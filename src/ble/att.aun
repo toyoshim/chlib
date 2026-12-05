@@ -104,8 +104,7 @@ fn do_write(
     store: &mut [u8],
     encrypted: bool,
     handle: u16,
-    req: &[u8],
-    val_req_off: u16,
+    val: &[u8],
     val_len: u8,
 ) -> u8 {
     let idx: u8 = find_attr_idx(db, db_count, handle);
@@ -124,19 +123,15 @@ fn do_write(
     if val_len > a_len {
         return ATT_ERR_INVALID_PDU;
     }
-    let mut k: u8 = 0u8;
-    while k < val_len {
-        store[a_off +% (k as u16)] = req[val_req_off +% (k as u16)];
-        k = k +% 1u8;
+    for k in 0u8..val_len {
+        store[a_off +% (k as u16)] = val[k as u16];
     }
     0u8
 }
 
 fn copy_store_to_out(out: &mut [u8], out_off: u16, store: &[u8], src_off: u16, len: u8) {
-    let mut k: u8 = 0u8;
-    while k < len {
+    for k in 0u8..len {
         out[out_off +% (k as u16)] = store[src_off +% (k as u16)];
-        k = k +% 1u8;
     }
 }
 
@@ -147,7 +142,6 @@ pub fn att_dispatch(
     mtu: u8,
     encrypted: bool,
     req: &[u8],
-    req_off: u16,
     req_len: u8,
     out: &mut [u8],
     out_max: u8,
@@ -155,10 +149,10 @@ pub fn att_dispatch(
     if req_len == 0u8 || out_max < 5u8 {
         return 0u8;
     }
-    let op: u8 = req[req_off];
+    let op: u8 = req[0];
     let lim: u8 = if out_max < mtu { out_max } else { mtu };
-    let h1: u16 = if req_len >= 3u8 { read_u16_le(req, req_off +% 1u16) } else { 0u16 };
-    let h2: u16 = if req_len >= 5u8 { read_u16_le(req, req_off +% 3u16) } else { 0u16 };
+    let h1: u16 = if req_len >= 3u8 { read_u16_le(req, 1u16) } else { 0u16 };
+    let h2: u16 = if req_len >= 5u8 { read_u16_le(req, 3u16) } else { 0u16 };
 
     match op {
         ATT_OP_EXCHANGE_MTU_REQ => {
@@ -180,15 +174,14 @@ pub fn att_dispatch(
             if req_len != 7u8 {
                 return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
             }
-            let rtype: u16 = read_u16_le(req, req_off +% 5u16);
+            let rtype: u16 = read_u16_le(req, 5u16);
             if is_group && rtype != UUID_PRIMARY_SERVICE && rtype != UUID_SECONDARY_SERVICE {
                 return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
             }
             let hdr_sz: u8 = if is_group { 4u8 } else { 2u8 };
             let mut rec_len: u8 = 0u8;
             let mut pos: u8 = 2u8;
-            let mut i: u8 = 0u8;
-            while i < db_count {
+            for i in 0u8..db_count {
                 let a_uuid: u16 = db[i as u16].type_uuid;
                 let a_h: u16 = db[i as u16].handle;
                 if a_uuid == rtype && a_h >= h1 && a_h <= h2 {
@@ -214,7 +207,6 @@ pub fn att_dispatch(
                     copy_store_to_out(out, (pos +% hdr_sz) as u16, store, a_voff, a_vlen);
                     pos = pos +% rec_len;
                 }
-                i = i +% 1u8;
             }
             if pos == 2u8 {
                 return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
@@ -231,8 +223,7 @@ pub fn att_dispatch(
                 return err_rsp(out, op, h1, ATT_ERR_INVALID_HANDLE);
             }
             let mut pos: u8 = 2u8;
-            let mut i: u8 = 0u8;
-            while i < db_count {
+            for i in 0u8..db_count {
                 let a_h: u16 = db[i as u16].handle;
                 if a_h >= h1 && a_h <= h2 {
                     if ((pos as u16) +% 4u16) > (lim as u16) {
@@ -242,7 +233,6 @@ pub fn att_dispatch(
                     write_u16_le(out, (pos +% 2u8) as u16, db[i as u16].type_uuid);
                     pos = pos +% 4u8;
                 }
-                i = i +% 1u8;
             }
             if pos == 2u8 {
                 return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
@@ -258,11 +248,10 @@ pub fn att_dispatch(
             if h1 == 0u16 || h1 > h2 {
                 return err_rsp(out, op, h1, ATT_ERR_INVALID_HANDLE);
             }
-            let rtype: u16 = read_u16_le(req, req_off +% 5u16);
+            let rtype: u16 = read_u16_le(req, 5u16);
             let val_len: u8 = req_len -% 7u8;
             let mut pos: u8 = 1u8;
-            let mut i: u8 = 0u8;
-            while i < db_count {
+            for i in 0u8..db_count {
                 let a_h: u16 = db[i as u16].handle;
                 if db[i as u16].type_uuid == rtype
                     && a_h >= h1
@@ -271,13 +260,11 @@ pub fn att_dispatch(
                 {
                     let a_voff: u16 = db[i as u16].val_off;
                     let mut eq: bool = true;
-                    let mut k: u8 = 0u8;
-                    while k < val_len {
-                        if store[a_voff +% (k as u16)] != req[req_off +% 7u16 +% (k as u16)] {
+                    for k in 0u8..val_len {
+                        if store[a_voff +% (k as u16)] != req[7u16 +% (k as u16)] {
                             eq = false;
                             break;
                         }
-                        k = k +% 1u8;
                     }
                     if eq {
                         if ((pos as u16) +% 4u16) > (lim as u16) {
@@ -293,7 +280,6 @@ pub fn att_dispatch(
                         pos = pos +% 4u8;
                     }
                 }
-                i = i +% 1u8;
             }
             if pos == 1u8 {
                 return err_rsp(out, op, h1, ATT_ERR_ATTRIBUTE_NOT_FOUND);
@@ -331,7 +317,7 @@ pub fn att_dispatch(
                 return err_rsp(out, op, 0u16, ATT_ERR_INVALID_PDU);
             }
             let err: u8 = do_write(
-                db, db_count, store, encrypted, h1, req, req_off +% 3u16, req_len -% 3u8,
+                db, db_count, store, encrypted, h1, &req[3u16..], req_len -% 3u8,
             );
             if err != 0u8 {
                 return err_rsp(out, op, h1, err);
@@ -342,7 +328,7 @@ pub fn att_dispatch(
         ATT_OP_WRITE_CMD => {
             if req_len >= 3u8 {
                 let _e: u8 = do_write(
-                    db, db_count, store, encrypted, h1, req, req_off +% 3u16, req_len -% 3u8,
+                    db, db_count, store, encrypted, h1, &req[3u16..], req_len -% 3u8,
                 );
             }
             0u8

@@ -76,10 +76,7 @@ pub fn main() {
     ble_hid_peripheral_set_battery(100u8);
     usb_host_reset();
 
-    let mut ev: BleHidEvent = BleHidEvent {
-        kind: BLE_HID_EV_NONE,
-        flag: false,
-    };
+    let mut ev: BleHidEvent = BleHidEvent { .. };
 
     loop {
         if ble_hid_peripheral_poll_event(&mut ev) {

@@ -52,13 +52,10 @@ fn aes_xtime(b: u8) -> u8 {
 }
 
 pub fn aes128_key_expansion(key: &const [u8], rk: &mut [u8]) {
-    let mut i: u8 = 0u8;
-    while i < 16u8 {
+    for i in 0u8..16u8 {
         rk[i as u16] = key[i as u16];
-        i = i +% 1u8;
     }
-    let mut w: u8 = 4u8;
-    while w < 44u8 {
+    for w in 4u8..44u8 {
         let prev: u8 = (w -% 1u8) << 2u8;
         let mut w0: u8 = rk[prev as u16];
         let mut w1: u8 = rk[(prev +% 1u8) as u16];
@@ -78,7 +75,6 @@ pub fn aes128_key_expansion(key: &const [u8], rk: &mut [u8]) {
         rk[(dst +% 1u8) as u16] = rk[(base +% 1u8) as u16] ^ w1;
         rk[(dst +% 2u8) as u16] = rk[(base +% 2u8) as u16] ^ w2;
         rk[(dst +% 3u8) as u16] = rk[(base +% 3u8) as u16] ^ w3;
-        w = w +% 1u8;
     }
 }
 
@@ -121,37 +117,25 @@ fn aes_mix_columns(st: &mut [u8]) {
 }
 
 pub fn aes128_encrypt_block(rk: &[u8], plaintext: &const [u8], ciphertext: &mut [u8]) {
-    let mut i: u8 = 0u8;
-    while i < 16u8 {
+    for i in 0u8..16u8 {
         ciphertext[i as u16] = plaintext[i as u16] ^ rk[i as u16];
-        i = i +% 1u8;
     }
-    let mut round: u8 = 1u8;
-    while round < 10u8 {
-        let mut j: u8 = 0u8;
-        while j < 16u8 {
+    for round in 1u8..10u8 {
+        for j in 0u8..16u8 {
             ciphertext[j as u16] = AES_SBOX[ciphertext[j as u16] as u16];
-            j = j +% 1u8;
         }
         aes_shift_rows(ciphertext);
         aes_mix_columns(ciphertext);
         let rk_off: u8 = round << 4u8;
-        let mut k: u8 = 0u8;
-        while k < 16u8 {
+        for k in 0u8..16u8 {
             ciphertext[k as u16] = ciphertext[k as u16] ^ rk[(rk_off +% k) as u16];
-            k = k +% 1u8;
         }
-        round = round +% 1u8;
     }
-    let mut j: u8 = 0u8;
-    while j < 16u8 {
+    for j in 0u8..16u8 {
         ciphertext[j as u16] = AES_SBOX[ciphertext[j as u16] as u16];
-        j = j +% 1u8;
     }
     aes_shift_rows(ciphertext);
-    let mut k: u8 = 0u8;
-    while k < 16u8 {
+    for k in 0u8..16u8 {
         ciphertext[k as u16] = ciphertext[k as u16] ^ rk[(160u8 +% k) as u16];
-        k = k +% 1u8;
     }
 }
