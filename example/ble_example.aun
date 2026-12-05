@@ -107,6 +107,9 @@ pub fn main() {
                         }
                     }
                 }
+                // TODO(toyoshim-i/aun#235): After is_main_event_loop ignores
+                // Terminator::Unreachable default targets, verify ble_example
+                // drops back to ~35 KB ROM / 5,563 B XData (no XData spill).
                 BleHidEventKind::None => {}
             }
         }

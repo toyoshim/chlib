@@ -37,12 +37,101 @@ const ATT_MTU_DEFAULT: u8 = 23u8;
 const ACL_TX_BUF_SIZE: u16 = 31u16; // 8 (ACL+L2CAP) + 23 (ATT MTU)
 
 // Peripheral link states
-const ST_DISCONNECTED: u8 = 0u8;
-const ST_DETECTED: u8 = 1u8;
-const ST_POLL_EVENT: u8 = 2u8;
-const ST_POLL_ACL: u8 = 3u8;
-const ST_SEND_HCI: u8 = 4u8;
-const ST_SEND_ACL: u8 = 5u8;
+// Transport idle step actions returned by BleTransport::step_idle
+const TX_ACT_NONE: u8 = 0u8;
+const TX_ACT_BRINGUP: u8 = 1u8;
+const TX_ACT_SENT: u8 = 2u8;
+
+machine BleTransport {
+    hub: u8,
+
+    state Disconnected;
+    state Detected;
+    state PollEvent;
+    state PollAcl;
+    state SendHci {
+        len: u8,
+    };
+    state SendAcl {
+        len: u8,
+    };
+
+    initial Disconnected;
+
+    transitions {
+        Disconnected -> Detected | Disconnected;
+        Detected     -> PollEvent | Disconnected | Detected;
+        PollEvent    -> PollAcl | SendHci | SendAcl | Disconnected | PollEvent;
+        PollAcl      -> PollEvent | SendHci | SendAcl | Disconnected | PollAcl;
+        SendHci      -> PollEvent | Disconnected | SendHci;
+        SendAcl      -> PollEvent | Disconnected | SendAcl;
+    }
+
+    on Disconnected {
+        fn can_stage(&self) -> bool { false }
+        fn step_idle(&mut self) -> u8 { TX_ACT_NONE }
+    }
+
+    on Detected {
+        fn can_stage(&self) -> bool { false }
+        fn step_idle(&mut self) -> u8 {
+            if usb_host_ready(self.hub) {
+                goto PollEvent;
+                return TX_ACT_BRINGUP;
+            }
+            TX_ACT_NONE
+        }
+    }
+
+    on PollEvent {
+        fn can_stage(&self) -> bool { true }
+        fn step_idle(&mut self) -> u8 {
+            if usb_host_in(self.hub, EP_EVENT, IN_REQ_SIZE) {
+                goto PollAcl;
+            }
+            TX_ACT_NONE
+        }
+    }
+
+    on PollAcl {
+        fn can_stage(&self) -> bool { true }
+        fn step_idle(&mut self) -> u8 {
+            if usb_host_in(self.hub, EP_ACL, IN_REQ_SIZE) {
+                goto PollEvent;
+            }
+            TX_ACT_NONE
+        }
+    }
+
+    on SendHci {
+        fn can_stage(&self) -> bool { false }
+        fn step_idle(&mut self) -> u8 {
+            let req: UsbSetupReq = UsbSetupReq {
+                req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_DEVICE,
+                request: 0u8,
+                value: 0u16,
+                index: 0u16,
+                length: self.len as u16,
+            };
+            if usb_host_setup(self.hub, &req, &BLE_HCI_TX_BUF) {
+                goto PollEvent;
+                return TX_ACT_SENT;
+            }
+            TX_ACT_NONE
+        }
+    }
+
+    on SendAcl {
+        fn can_stage(&self) -> bool { false }
+        fn step_idle(&mut self) -> u8 {
+            if usb_host_out(self.hub, EP_ACL, &BLE_ACL_TX_BUF, self.len) {
+                goto PollEvent;
+                return TX_ACT_SENT;
+            }
+            TX_ACT_NONE
+        }
+    }
+}
 
 // HCI bringup steps
 const BR_IDLE: u8 = 0u8;
@@ -89,8 +178,7 @@ static mut BLE_ADV_INTERVAL: u16 in XData = ADV_INTERVAL_DEFAULT;
 static mut BLE_PASSKEY: u32 in XData = 0u32;
 
 // Link & HCI/ACL TX state
-static mut BLE_ST: u8 in Data = ST_DISCONNECTED;
-static mut BLE_HUB_IN_USE: u8 in Data = 0u8;
+static mut BLE_TX: BleTransport in Data;
 static mut BLE_CAND_VID: [u16; 2] in XData = [0u16, 0u16];
 static mut BLE_BRINGUP: u8 in Data = BR_IDLE;
 static mut BLE_OWN_ADDR: [u8; 6] in XData = [0u8; 6];
@@ -99,7 +187,6 @@ static mut BLE_CONN_HANDLE: u16 in XData = 0u16;
 struct BleFlags {
     encrypted: bool,
     smp_p3_pending: bool,
-    tx_is_hci: bool = true,
 }
 
 static mut BLE_FLAGS: BleFlags in Data = BleFlags { .. };
@@ -109,7 +196,6 @@ static mut BLE_HCI_TX_BUF: [u8; 36] in XData = [0u8; 36];
 static mut BLE_ACL_TX_BUF: [u8; 31] in XData = [0u8; 31];
 static mut BLE_PDU_SCRATCH: [u8; 23] in XData = [0u8; 23];
 static mut BLE_LTK_TMP: [u8; 16] in XData = [0u8; 16];
-static mut BLE_TX_LEN: u8 in Data = 0u8;
 
 // SMP session
 static mut BLE_SMP: SmpSession in XData = SmpSession {
@@ -267,22 +353,18 @@ pub fn ble_peripheral_clear_bond() {
 }
 
 fn stage_hci(len: u8) -> bool {
-    if BLE_ST != ST_POLL_EVENT && BLE_ST != ST_POLL_ACL {
+    if !BLE_TX.can_stage() {
         return false;
     }
-    BLE_TX_LEN = len;
-    BLE_FLAGS.tx_is_hci = true;
-    BLE_ST = ST_SEND_HCI;
+    BLE_TX.goto(SendHci { len: len });
     true
 }
 
 fn stage_acl(len: u8) -> bool {
-    if BLE_ST != ST_POLL_EVENT && BLE_ST != ST_POLL_ACL {
+    if !BLE_TX.can_stage() {
         return false;
     }
-    BLE_TX_LEN = len;
-    BLE_FLAGS.tx_is_hci = false;
-    BLE_ST = ST_SEND_ACL;
+    BLE_TX.goto(SendAcl { len: len });
     true
 }
 
@@ -503,8 +585,8 @@ fn handle_acl(size: u16) {
 }
 
 pub fn ble_peripheral_init(usb_host_flags: u8, adv_interval: u16, passkey: u32) {
-    BLE_ST = ST_DISCONNECTED;
-    BLE_HUB_IN_USE = 0u8;
+    BLE_TX.goto(Disconnected);
+    BLE_TX.hub = 0u8;
     BLE_BRINGUP = BR_IDLE;
     BLE_FLAGS.encrypted = false;
     BLE_FLAGS.smp_p3_pending = false;
@@ -520,7 +602,7 @@ pub fn ble_peripheral_send_notification(handle: u16, value: &[u8], value_len: u8
     if ((value_len as u16) +% L2CAP_HDR_SIZE +% 3u16) > ACL_TX_BUF_SIZE {
         return false;
     }
-    if BLE_FLAGS.smp_p3_pending || (BLE_ST != ST_POLL_EVENT && BLE_ST != ST_POLL_ACL) {
+    if BLE_FLAGS.smp_p3_pending || !BLE_TX.can_stage() {
         return false;
     }
     BLE_PDU_SCRATCH[0] = ATT_OP_HANDLE_VALUE_NTF;
@@ -562,8 +644,8 @@ pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
     if usb_host_poll_event(&mut uev) {
         let h: u8 = uev.hub;
         if uev.kind == UsbHostEventKind::Disconnected {
-            if h == BLE_HUB_IN_USE {
-                BLE_ST = ST_DISCONNECTED;
+            if h == BLE_TX.hub {
+                BLE_TX.goto(Disconnected);
                 BLE_BRINGUP = BR_IDLE;
                 BLE_FLAGS.encrypted = false;
                 BLE_FLAGS.smp_p3_pending = false;
@@ -572,12 +654,14 @@ pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
         } else if uev.kind == UsbHostEventKind::DeviceDesc {
             let vid: u16 = (UH_BUF[8] as u16) | ((UH_BUF[9] as u16) << 8u16);
             BLE_CAND_VID[h as u16] = vid;
-            if BLE_ST == ST_DISCONNECTED && is_bt_iface(UH_BUF[4], UH_BUF[5], UH_BUF[6], vid) {
-                BLE_HUB_IN_USE = h;
-                BLE_ST = ST_DETECTED;
+            if is_state!(BLE_TX, BleTransport::Disconnected)
+                && is_bt_iface(UH_BUF[4], UH_BUF[5], UH_BUF[6], vid)
+            {
+                BLE_TX.hub = h;
+                BLE_TX.goto(Detected);
             }
         } else if uev.kind == UsbHostEventKind::ConfigDesc {
-            if BLE_ST == ST_DISCONNECTED || h == BLE_HUB_IN_USE {
+            if is_state!(BLE_TX, BleTransport::Disconnected) || h == BLE_TX.hub {
                 let total_len: u16 = uev.size;
                 let mut off: u16 = UH_BUF[0] as u16;
                 while off < total_len {
@@ -592,8 +676,8 @@ pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
                             UH_BUF[off +% 7u16],
                             BLE_CAND_VID[h as u16],
                         ) {
-                            BLE_HUB_IN_USE = h;
-                            BLE_ST = ST_DETECTED;
+                            BLE_TX.hub = h;
+                            BLE_TX.goto(Detected);
                             usb_host_set_hid_interface(h, UH_BUF[off +% 2u16]);
                             break;
                         }
@@ -602,7 +686,7 @@ pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
                 }
             }
         } else if uev.kind == UsbHostEventKind::InData {
-            if h == BLE_HUB_IN_USE && uev.size > 0u16 {
+            if h == BLE_TX.hub && uev.size > 0u16 {
                 if uev.arg == EP_EVENT {
                     handle_hci_event((uev.size & 0xFFu16) as u8);
                 } else if uev.arg == EP_ACL {
@@ -619,44 +703,15 @@ pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
         return false;
     }
 
-    if BLE_ST == ST_DETECTED {
-        if usb_host_ready(BLE_HUB_IN_USE) {
-            BLE_ST = ST_POLL_EVENT;
-            BLE_BRINGUP = BR_RESET;
-            send_bringup_step();
-        }
-    } else if BLE_ST == ST_POLL_EVENT {
-        if usb_host_in(BLE_HUB_IN_USE, EP_EVENT, IN_REQ_SIZE) {
-            BLE_ST = ST_POLL_ACL;
-        }
-    } else if BLE_ST == ST_POLL_ACL {
-        if usb_host_in(BLE_HUB_IN_USE, EP_ACL, IN_REQ_SIZE) {
-            BLE_ST = ST_POLL_EVENT;
-        }
-    } else if BLE_ST == ST_SEND_HCI {
-        let req: UsbSetupReq = UsbSetupReq {
-            req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_DEVICE,
-            request: 0u8,
-            value: 0u16,
-            index: 0u16,
-            length: BLE_TX_LEN as u16,
-        };
-        if usb_host_setup(BLE_HUB_IN_USE, &req, &BLE_HCI_TX_BUF) {
-            BLE_ST = ST_POLL_EVENT;
-            if BLE_FLAGS.smp_p3_pending && BLE_FLAGS.encrypted {
-                pump_phase3();
-            } else {
-                emit_ble_ev(BleEventKind::Sent, true, 0u16, 0u16, 0u8);
-            }
-        }
-    } else if BLE_ST == ST_SEND_ACL {
-        if usb_host_out(BLE_HUB_IN_USE, EP_ACL, &BLE_ACL_TX_BUF, BLE_TX_LEN) {
-            BLE_ST = ST_POLL_EVENT;
-            if BLE_FLAGS.smp_p3_pending && BLE_FLAGS.encrypted {
-                pump_phase3();
-            } else {
-                emit_ble_ev(BleEventKind::Sent, true, 0u16, 0u16, 0u8);
-            }
+    let act: u8 = BLE_TX.step_idle();
+    if act == TX_ACT_BRINGUP {
+        BLE_BRINGUP = BR_RESET;
+        send_bringup_step();
+    } else if act == TX_ACT_SENT {
+        if BLE_FLAGS.smp_p3_pending && BLE_FLAGS.encrypted {
+            pump_phase3();
+        } else {
+            emit_ble_ev(BleEventKind::Sent, true, 0u16, 0u16, 0u8);
         }
     }
 
