@@ -92,7 +92,7 @@ machine LedCtrl {
         } else {
             Level::Low
         };
-        digital_write(self.port as| u8 in 0..=4, self.pin as| u8 in 0..=7, lvl);
+        digital_write(self.port, self.pin, lvl);
     }
 
     on Continuous {

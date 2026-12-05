@@ -67,13 +67,19 @@ machine BleTransport {
         SendAcl      -> PollEvent | Disconnected | SendAcl;
     }
 
-    on Disconnected {
+    on PollEvent | PollAcl {
+        fn can_stage(&self) -> bool { true }
+    }
+
+    on _ {
         fn can_stage(&self) -> bool { false }
+    }
+
+    on Disconnected {
         fn step_idle(&mut self) -> u8 { TX_ACT_NONE }
     }
 
     on Detected {
-        fn can_stage(&self) -> bool { false }
         fn step_idle(&mut self) -> u8 {
             if usb_host_ready(self.hub) {
                 goto PollEvent;
@@ -84,7 +90,6 @@ machine BleTransport {
     }
 
     on PollEvent {
-        fn can_stage(&self) -> bool { true }
         fn step_idle(&mut self) -> u8 {
             if usb_host_in(self.hub, EP_EVENT, IN_REQ_SIZE) {
                 goto PollAcl;
@@ -94,7 +99,6 @@ machine BleTransport {
     }
 
     on PollAcl {
-        fn can_stage(&self) -> bool { true }
         fn step_idle(&mut self) -> u8 {
             if usb_host_in(self.hub, EP_ACL, IN_REQ_SIZE) {
                 goto PollEvent;
@@ -104,7 +108,6 @@ machine BleTransport {
     }
 
     on SendHci {
-        fn can_stage(&self) -> bool { false }
         fn step_idle(&mut self) -> u8 {
             let req: UsbSetupReq = UsbSetupReq {
                 req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_DEVICE,
@@ -122,7 +125,6 @@ machine BleTransport {
     }
 
     on SendAcl {
-        fn can_stage(&self) -> bool { false }
         fn step_idle(&mut self) -> u8 {
             if usb_host_out(self.hub, EP_ACL, &BLE_ACL_TX_BUF, self.len) {
                 goto PollEvent;
@@ -195,7 +197,6 @@ static mut BLE_MTU: u8 in Data = ATT_MTU_DEFAULT;
 static mut BLE_HCI_TX_BUF: [u8; 36] in XData = [0u8; 36];
 static mut BLE_ACL_TX_BUF: [u8; 31] in XData = [0u8; 31];
 static mut BLE_PDU_SCRATCH: [u8; 23] in XData = [0u8; 23];
-static mut BLE_LTK_TMP: [u8; 16] in XData = [0u8; 16];
 
 // SMP session
 static mut BLE_SMP: SmpSession in XData = SmpSession {
@@ -474,6 +475,7 @@ fn handle_hci_event(size: u8) {
                 return;
             }
             let handle: u16 = (UH_BUF[3] as u16) | ((UH_BUF[4] as u16) << 8u16);
+            let mut ltk_tmp: [u8; 16] in XData = [0u8; 16];
             let mut have_ltk: bool = false;
             if UH_BUF[13] == 0u8 && UH_BUF[14] == 0u8 {
                 let mut zero_rand: bool = true;
@@ -484,15 +486,15 @@ fn handle_hci_event(size: u8) {
                     }
                 }
                 if zero_rand && BLE_SMP.smp_state == SmpState::StkReady {
-                    BLE_SMP.get_stk_wire(&mut BLE_LTK_TMP);
+                    BLE_SMP.get_stk_wire(&mut ltk_tmp);
                     have_ltk = true;
                 }
             }
             if !have_ltk {
-                have_ltk = BLE_SMP.lookup_ltk(&UH_BUF[13u16..15u16], &UH_BUF[5u16..13u16], &mut BLE_LTK_TMP);
+                have_ltk = BLE_SMP.lookup_ltk(&UH_BUF[13u16..15u16], &UH_BUF[5u16..13u16], &mut ltk_tmp);
             }
             if have_ltk {
-                let n: u8 = hci_cmd_le_ltk_req_reply(&mut BLE_HCI_TX_BUF, handle, &BLE_LTK_TMP);
+                let n: u8 = hci_cmd_le_ltk_req_reply(&mut BLE_HCI_TX_BUF, handle, &ltk_tmp);
                 let _ok: bool = stage_hci(n);
             } else {
                 let n: u8 = hci_cmd_le_ltk_req_neg_reply(&mut BLE_HCI_TX_BUF, handle);

@@ -130,10 +130,6 @@ static mut BH_CCCD_OFF: u16 in XData = 0u16;
 static mut BH_BAT_OFF: u16 in XData = 0u16;
 static mut BH_HAS_BAT: bool in Data = false;
 
-static mut BH_TMP_ADV: [u8; 13] in XData = [0u8; 13];
-static mut BH_TMP_SCAN: [u8; 31] in XData = [0u8; 31];
-static mut BH_TMP_SMALL: [u8; 7] in XData = [0u8; 7];
-
 fn load_gatt_table(
     tbl: &const [u8],
     local_name: &const [u8],
@@ -147,6 +143,7 @@ fn load_gatt_table(
     report_map: &const [u8],
     rlen: u8,
 ) {
+    let mut tmp: [u8; 7] in XData = [0u8; 7];
     let mut cur: Cursor = Cursor::new(tbl);
     loop {
         let h_lo: u8 = cur.next_u8();
@@ -162,9 +159,9 @@ fn load_gatt_table(
 
         if tag < 0xE0u8 {
             for k in 0u8..tag {
-                BH_TMP_SMALL[k as u16] = cur.next_u8();
+                tmp[k as u16] = cur.next_u8();
             }
-            let _o: u16 = ble_peripheral_add_attr(handle, uuid, &BH_TMP_SMALL, tag, flags);
+            let _o: u16 = ble_peripheral_add_attr(handle, uuid, &tmp, tag, flags);
         } else if tag < 0xF0u8 {
             let _o: u16 = ble_peripheral_add_attr_zero(handle, uuid, tag & 0x0Fu8, flags);
         } else {
@@ -173,9 +170,9 @@ fn load_gatt_table(
                     let _o: u16 = ble_peripheral_add_attr_const(handle, uuid, local_name, flags);
                 }
                 0xF1u8 => {
-                    BH_TMP_SMALL[0] = (appearance & 0xFFu16) as u8;
-                    BH_TMP_SMALL[1] = (appearance >> 8u16) as u8;
-                    let _o: u16 = ble_peripheral_add_attr(handle, uuid, &BH_TMP_SMALL, 2u8, flags);
+                    tmp[0] = (appearance & 0xFFu16) as u8;
+                    tmp[1] = (appearance >> 8u16) as u8;
+                    let _o: u16 = ble_peripheral_add_attr(handle, uuid, &tmp, 2u8, flags);
                 }
                 0xF2u8 => {
                     let _o: u16 = ble_peripheral_add_attr_const(handle, uuid, manufacturer, flags);
@@ -184,14 +181,14 @@ fn load_gatt_table(
                     let _o: u16 = ble_peripheral_add_attr_const(handle, uuid, model, flags);
                 }
                 0xF4u8 => {
-                    BH_TMP_SMALL[0] = vid_source;
-                    BH_TMP_SMALL[1] = (vid & 0xFFu16) as u8;
-                    BH_TMP_SMALL[2] = (vid >> 8u16) as u8;
-                    BH_TMP_SMALL[3] = (pid & 0xFFu16) as u8;
-                    BH_TMP_SMALL[4] = (pid >> 8u16) as u8;
-                    BH_TMP_SMALL[5] = (version & 0xFFu16) as u8;
-                    BH_TMP_SMALL[6] = (version >> 8u16) as u8;
-                    let _o: u16 = ble_peripheral_add_attr(handle, uuid, &BH_TMP_SMALL, 7u8, flags);
+                    tmp[0] = vid_source;
+                    tmp[1] = (vid & 0xFFu16) as u8;
+                    tmp[2] = (vid >> 8u16) as u8;
+                    tmp[3] = (pid & 0xFFu16) as u8;
+                    tmp[4] = (pid >> 8u16) as u8;
+                    tmp[5] = (version & 0xFFu16) as u8;
+                    tmp[6] = (version >> 8u16) as u8;
+                    let _o: u16 = ble_peripheral_add_attr(handle, uuid, &tmp, 7u8, flags);
                 }
                 0xF5u8 => {
                     let _o: u16 = ble_peripheral_add_attr_const(handle, uuid, report_map, flags);
@@ -264,34 +261,36 @@ pub fn ble_hid_peripheral_init(
     }
 
     // Build Advertising Data: Flags(3) + Appearance(4) + UUID16(4 or 6)
-    BH_TMP_ADV[0] = 2u8;
-    BH_TMP_ADV[1] = HCI_AD_FLAGS;
-    BH_TMP_ADV[2] = HCI_AD_FLAG_LE_GENERAL_DISC | HCI_AD_FLAG_BR_EDR_NOT_SUPPORTED;
-    BH_TMP_ADV[3] = 3u8;
-    BH_TMP_ADV[4] = HCI_AD_APPEARANCE;
-    BH_TMP_ADV[5] = (appearance & 0xFFu16) as u8;
-    BH_TMP_ADV[6] = (appearance >> 8u16) as u8;
-    BH_TMP_ADV[8] = HCI_AD_UUID16_COMPLETE;
-    BH_TMP_ADV[9] = (UUID_HID_SVC & 0xFFu16) as u8;
-    BH_TMP_ADV[10] = (UUID_HID_SVC >> 8u16) as u8;
+    let mut adv: [u8; 13] in XData = [0u8; 13];
+    adv[0] = 2u8;
+    adv[1] = HCI_AD_FLAGS;
+    adv[2] = HCI_AD_FLAG_LE_GENERAL_DISC | HCI_AD_FLAG_BR_EDR_NOT_SUPPORTED;
+    adv[3] = 3u8;
+    adv[4] = HCI_AD_APPEARANCE;
+    adv[5] = (appearance & 0xFFu16) as u8;
+    adv[6] = (appearance >> 8u16) as u8;
+    adv[8] = HCI_AD_UUID16_COMPLETE;
+    adv[9] = (UUID_HID_SVC & 0xFFu16) as u8;
+    adv[10] = (UUID_HID_SVC >> 8u16) as u8;
     if enable_battery {
-        BH_TMP_ADV[7] = 5u8;
-        BH_TMP_ADV[11] = (UUID_BATTERY_SVC & 0xFFu16) as u8;
-        BH_TMP_ADV[12] = (UUID_BATTERY_SVC >> 8u16) as u8;
-        ble_peripheral_set_adv_data(&BH_TMP_ADV, 13u8);
+        adv[7] = 5u8;
+        adv[11] = (UUID_BATTERY_SVC & 0xFFu16) as u8;
+        adv[12] = (UUID_BATTERY_SVC >> 8u16) as u8;
+        ble_peripheral_set_adv_data(&adv, 13u8);
     } else {
-        BH_TMP_ADV[7] = 3u8;
-        ble_peripheral_set_adv_data(&BH_TMP_ADV, 11u8);
+        adv[7] = 3u8;
+        ble_peripheral_set_adv_data(&adv, 11u8);
     }
 
     // Build Scan Response: Complete Local Name
+    let mut scan: [u8; 31] in XData = [0u8; 31];
     let nlen: u8 = local_name.len() as| u8 in 0..=29;
-    BH_TMP_SCAN[0] = 1u8 +% nlen;
-    BH_TMP_SCAN[1] = HCI_AD_LOCAL_NAME_COMPLETE;
+    scan[0] = 1u8 +% nlen;
+    scan[1] = HCI_AD_LOCAL_NAME_COMPLETE;
     for i in 0u8..nlen {
-        BH_TMP_SCAN[2u16 +% (i as u16)] = local_name[i as u16];
+        scan[2u16 +% (i as u16)] = local_name[i as u16];
     }
-    ble_peripheral_set_scan_rsp_data(&BH_TMP_SCAN, 2u8 +% nlen);
+    ble_peripheral_set_scan_rsp_data(&scan, 2u8 +% nlen);
 
     ble_peripheral_init(usb_host_flags, 0u16, passkey);
 }
