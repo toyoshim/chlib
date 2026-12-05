@@ -6,7 +6,8 @@ use cdc_device::*;
 use ch559::*;
 use serial::*;
 
-static mut CDC_RX_BUF: [u8; 64] in XData = [0u8; 64];
+#[space(XData)]
+static mut CDC_RX_BUF: [u8; 64] = [0u8; 64];
 
 pub fn main() {
     ch559_initialize();

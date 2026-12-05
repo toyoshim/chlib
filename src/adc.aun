@@ -5,38 +5,38 @@
 use io::*;
 
 pub fn adc_init() {
-    ADC_SETUP = B_ADC_POWER_EN;    // ADC power enabled
-    ADC_CK_SE = 4u8;               // Frequency division = 4
-    ADC_CTRL = 0u8;                // Manual sampling
-    ADC_EX_SW = B_ADC_RESOLUTION;  // 11-bit resolution
+    io_out(ADC_SETUP, B_ADC_POWER_EN);    // ADC power enabled
+    io_out(ADC_CK_SE, 4u8);               // Frequency division = 4
+    io_out(ADC_CTRL, 0u8);                // Manual sampling
+    io_out(ADC_EX_SW, B_ADC_RESOLUTION);  // 11-bit resolution
 }
 
 pub fn adc_select(ch: u8 in 0..=7) {
     let mask: u8 = 1u8 << ch;
-    P1_IE = P1_IE & (mask ^ 0xFFu8);
-    ADC_CHANN = mask;
+    io_out(P1_IE, io_in(P1_IE) & (mask ^ 0xFFu8));
+    io_out(ADC_CHANN, mask);
 
     // Trigger first sample
-    ADC_CTRL = ADC_CTRL | B_ADC_SAMPLE;
-    ADC_CTRL = ADC_CTRL & (B_ADC_SAMPLE ^ 0xFFu8);
+    io_out(ADC_CTRL, io_in(ADC_CTRL) | B_ADC_SAMPLE);
+    io_out(ADC_CTRL, io_in(ADC_CTRL) & (B_ADC_SAMPLE ^ 0xFFu8));
 }
 
 pub fn adc_peek(value: &mut u16) -> bool {
-    if (ADC_STAT & B_ADC_IF_ACT) == 0u8 {
+    if (io_in(ADC_STAT) & B_ADC_IF_ACT) == 0u8 {
         return false;
     }
 
     // Write 1 to clear completion flag
-    ADC_STAT = ADC_STAT | B_ADC_IF_ACT;
+    io_out(ADC_STAT, io_in(ADC_STAT) | B_ADC_IF_ACT);
 
     // Read 11-bit sample (H:L)
-    let hi: u16 = ADC_FIFO_H as u16;
-    let lo: u16 = ADC_FIFO_L as u16;
+    let hi: u16 = io_in(ADC_FIFO_H) as u16;
+    let lo: u16 = io_in(ADC_FIFO_L) as u16;
     *value = (hi << 8u16) | lo;
 
     // Trigger next sample
-    ADC_CTRL = ADC_CTRL | B_ADC_SAMPLE;
-    ADC_CTRL = ADC_CTRL & (B_ADC_SAMPLE ^ 0xFFu8);
+    io_out(ADC_CTRL, io_in(ADC_CTRL) | B_ADC_SAMPLE);
+    io_out(ADC_CTRL, io_in(ADC_CTRL) & (B_ADC_SAMPLE ^ 0xFFu8));
 
     true
 }

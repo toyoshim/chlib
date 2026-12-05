@@ -21,39 +21,39 @@ pub fn pin_mode(port: u8 in 0..=4, bit: u8 in 0..=7, mode: PinMode) {
     let inv: u8 = mask ^ 0xFFu8;
     if mode == PinMode::InputPullup {
         match port {
-            0u8 => { P0_PU = P0_PU | mask; }
-            1u8 => { P1_PU = P1_PU | mask; }
-            2u8 => { P2_PU = P2_PU | mask; }
-            3u8 => { P3_PU = P3_PU | mask; }
-            4u8 => { P4_PU = P4_PU | mask; }
+            0u8 => { io_out(P0_PU, io_in(P0_PU) | mask); }
+            1u8 => { io_out(P1_PU, io_in(P1_PU) | mask); }
+            2u8 => { io_out(P2_PU, io_in(P2_PU) | mask); }
+            3u8 => { io_out(P3_PU, io_in(P3_PU) | mask); }
+            4u8 => { io_out(P4_PU, io_in(P4_PU) | mask); }
             _ => {}
         }
     } else {
         match port {
-            0u8 => { P0_PU = P0_PU & inv; }
-            1u8 => { P1_PU = P1_PU & inv; }
-            2u8 => { P2_PU = P2_PU & inv; }
-            3u8 => { P3_PU = P3_PU & inv; }
-            4u8 => { P4_PU = P4_PU & inv; }
+            0u8 => { io_out(P0_PU, io_in(P0_PU) & inv); }
+            1u8 => { io_out(P1_PU, io_in(P1_PU) & inv); }
+            2u8 => { io_out(P2_PU, io_in(P2_PU) & inv); }
+            3u8 => { io_out(P3_PU, io_in(P3_PU) & inv); }
+            4u8 => { io_out(P4_PU, io_in(P4_PU) & inv); }
             _ => {}
         }
     }
     if mode == PinMode::Output {
         match port {
-            0u8 => { P0_DIR = P0_DIR | mask; }
-            1u8 => { P1_DIR = P1_DIR | mask; }
-            2u8 => { P2_DIR = P2_DIR | mask; }
-            3u8 => { P3_DIR = P3_DIR | mask; }
-            4u8 => { P4_DIR = P4_DIR | mask; }
+            0u8 => { io_out(P0_DIR, io_in(P0_DIR) | mask); }
+            1u8 => { io_out(P1_DIR, io_in(P1_DIR) | mask); }
+            2u8 => { io_out(P2_DIR, io_in(P2_DIR) | mask); }
+            3u8 => { io_out(P3_DIR, io_in(P3_DIR) | mask); }
+            4u8 => { io_out(P4_DIR, io_in(P4_DIR) | mask); }
             _ => {}
         }
     } else {
         match port {
-            0u8 => { P0_DIR = P0_DIR & inv; }
-            1u8 => { P1_DIR = P1_DIR & inv; }
-            2u8 => { P2_DIR = P2_DIR & inv; }
-            3u8 => { P3_DIR = P3_DIR & inv; }
-            4u8 => { P4_DIR = P4_DIR & inv; }
+            0u8 => { io_out(P0_DIR, io_in(P0_DIR) & inv); }
+            1u8 => { io_out(P1_DIR, io_in(P1_DIR) & inv); }
+            2u8 => { io_out(P2_DIR, io_in(P2_DIR) & inv); }
+            3u8 => { io_out(P3_DIR, io_in(P3_DIR) & inv); }
+            4u8 => { io_out(P4_DIR, io_in(P4_DIR) & inv); }
             _ => {}
         }
     }
@@ -64,21 +64,21 @@ pub fn digital_write(port: u8 in 0..=4, bit: u8 in 0..=7, value: Level) {
     let mask: u8 = 1u8 << bit;
     if value == Level::High {
         match port {
-            0u8 => { P0 = P0 | mask; }
-            1u8 => { P1 = P1 | mask; }
-            2u8 => { P2 = P2 | mask; }
-            3u8 => { P3 = P3 | mask; }
-            4u8 => { P4_OUT = P4_OUT | mask; }
+            0u8 => { io_out(P0, io_in(P0) | mask); }
+            1u8 => { io_out(P1, io_in(P1) | mask); }
+            2u8 => { io_out(P2, io_in(P2) | mask); }
+            3u8 => { io_out(P3, io_in(P3) | mask); }
+            4u8 => { io_out(P4_OUT, io_in(P4_OUT) | mask); }
             _ => {}
         }
     } else {
         let inv: u8 = mask ^ 0xFFu8;
         match port {
-            0u8 => { P0 = P0 & inv; }
-            1u8 => { P1 = P1 & inv; }
-            2u8 => { P2 = P2 & inv; }
-            3u8 => { P3 = P3 & inv; }
-            4u8 => { P4_OUT = P4_OUT & inv; }
+            0u8 => { io_out(P0, io_in(P0) & inv); }
+            1u8 => { io_out(P1, io_in(P1) & inv); }
+            2u8 => { io_out(P2, io_in(P2) & inv); }
+            3u8 => { io_out(P3, io_in(P3) & inv); }
+            4u8 => { io_out(P4_OUT, io_in(P4_OUT) & inv); }
             _ => {}
         }
     }
@@ -87,11 +87,11 @@ pub fn digital_write(port: u8 in 0..=4, bit: u8 in 0..=7, value: Level) {
 #[specialize(port, pin)]
 pub fn digital_read(port: u8 in 0..=4, pin: u8 in 0..=7) -> Level {
     let v: u8 = match port {
-        0u8 => P0,
-        1u8 => P1,
-        2u8 => P2,
-        3u8 => P3,
-        4u8 => P4_IN,
+        0u8 => io_in(P0),
+        1u8 => io_in(P1),
+        2u8 => io_in(P2),
+        3u8 => io_in(P3),
+        4u8 => io_in(P4_IN),
         _ => 0u8,
     };
     if (v & (1u8 << pin)) != 0u8 {
@@ -102,16 +102,16 @@ pub fn digital_read(port: u8 in 0..=4, pin: u8 in 0..=7) -> Level {
 }
 
 pub fn gpio_enable_opendrain(port: u8 in 0..=3) {
-    PORT_CFG = PORT_CFG | (1u8 << port);
+    io_out(PORT_CFG, io_in(PORT_CFG) | (1u8 << port));
 }
 
 pub fn gpio_enable_interrupt(ie: u8, high_priority: bool) {
-    GPIO_IE = ie;
-    IE_GPIO = true;
+    io_out(GPIO_IE, ie);
+    io_bit_out(IE_EX, IE_GPIO_BIT, true);
     if high_priority {
-        IP_EX = IP_EX | B_IP_GPIO;
+        io_out(IP_EX, io_in(IP_EX) | B_IP_GPIO);
     } else {
-        IP_EX = IP_EX & (B_IP_GPIO ^ 0xFFu8);
+        io_out(IP_EX, io_in(IP_EX) & (B_IP_GPIO ^ 0xFFu8));
     }
-    EA = true;
+    io_bit_out(IE, EA_BIT, true);
 }

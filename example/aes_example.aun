@@ -20,8 +20,10 @@ const AES_EXPECTED: [u8; 16] = [
     0xD8u8, 0xCDu8, 0xB7u8, 0x80u8, 0x70u8, 0xB4u8, 0xC5u8, 0x5Au8,
 ];
 
-static mut ROUND_KEYS: [u8; 176] in XData;
-static mut CIPHERTEXT: [u8; 16] in XData;
+#[space(XData)]
+static mut ROUND_KEYS: [u8; 176];
+#[space(XData)]
+static mut CIPHERTEXT: [u8; 16];
 
 fn dump16_const(tag: &const [u8], b: &const [u8]) {
     serial_print(tag);

@@ -35,11 +35,16 @@ const SW_REPORT_MODE_IN: u8 = 26u8;
 const SW_REPORT_MODE_RECV: u8 = 27u8;
 const SW_INITIALIZED: u8 = 28u8;
 
-static mut SW_JOYCON: [u8; 2] in XData = [0u8, 0u8];
-static mut SW_DATA3: [u8; 2] in XData = [0u8, 0u8];
-static mut SW_DATA4: [u8; 2] in XData = [0u8, 0u8];
-static mut SW_CMD_BUF: [u8; 64] in XData = [0u8; 64];
-static mut SW_SHORT_CMD: [u8; 2] in XData = [0x80u8, 0x01u8];
+#[space(XData)]
+static mut SW_JOYCON: [u8; 2] = [0u8, 0u8];
+#[space(XData)]
+static mut SW_DATA3: [u8; 2] = [0u8, 0u8];
+#[space(XData)]
+static mut SW_DATA4: [u8; 2] = [0u8, 0u8];
+#[space(XData)]
+static mut SW_CMD_BUF: [u8; 64] = [0u8; 64];
+#[space(XData)]
+static mut SW_SHORT_CMD: [u8; 2] = [0x80u8, 0x01u8];
 
 fn fill_sub_command(uinfo: &mut UsbInfo, sub_cmd: u8, p0: u8, p1: u8, p2: u8, p3: u8, p_len: u8) {
     SW_CMD_BUF[0] = 0x01u8;

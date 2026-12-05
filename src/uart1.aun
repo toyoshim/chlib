@@ -17,68 +17,68 @@ pub enum Uart1Speed : u8 {
 pub fn uart1_init(options: u8, speed: Uart1Speed) {
     if (options & UART1_RS485) != 0u8 {
         // Enable half-duplex mode.
-        SER1_MCR = SER1_MCR | B_MCR_HALF;
+        io_out(SER1_MCR, io_in(SER1_MCR) | B_MCR_HALF);
         // Disable ALE clock.
-        XBUS_AUX = XBUS_AUX & (B_ALE_CLK_EN ^ 0xFFu8);
+        io_out(XBUS_AUX, io_in(XBUS_AUX) & (B_ALE_CLK_EN ^ 0xFFu8));
         // Use only XA/XB pins.
-        SER1_IER = (SER1_IER & (B_IER_PIN_MOD0 ^ 0xFFu8)) | B_IER_PIN_MOD1;
+        io_out(SER1_IER, (io_in(SER1_IER) & (B_IER_PIN_MOD0 ^ 0xFFu8)) | B_IER_PIN_MOD1);
     } else {
         // Disable half-duplex mode.
-        SER1_MCR = SER1_MCR & (B_MCR_HALF ^ 0xFFu8);
+        io_out(SER1_MCR, io_in(SER1_MCR) & (B_MCR_HALF ^ 0xFFu8));
         // Enable ALE clock to disable iRS485 mode.
-        XBUS_AUX = XBUS_AUX | B_ALE_CLK_EN;
+        io_out(XBUS_AUX, io_in(XBUS_AUX) | B_ALE_CLK_EN);
         if (options & UART1_P4) != 0u8 {
             // RXD1/TXD1 connect P4.0/P4.4.
-            SER1_IER = (SER1_IER | B_IER_PIN_MOD0) & (B_IER_PIN_MOD1 ^ 0xFFu8);
-            P4_DIR = (P4_DIR & 0xFEu8) | 0x10u8;
+            io_out(SER1_IER, (io_in(SER1_IER) | B_IER_PIN_MOD0) & (B_IER_PIN_MOD1 ^ 0xFFu8));
+            io_out(P4_DIR, (io_in(P4_DIR) & 0xFEu8) | 0x10u8);
         } else {
             // RXD1/TXD1 connect P2.6/P2.7.
-            SER1_IER = (SER1_IER & (B_IER_PIN_MOD0 ^ 0xFFu8)) | B_IER_PIN_MOD1;
-            P2_DIR = (P2_DIR & 0xBFu8) | 0x80u8;
+            io_out(SER1_IER, (io_in(SER1_IER) & (B_IER_PIN_MOD0 ^ 0xFFu8)) | B_IER_PIN_MOD1);
+            io_out(P2_DIR, (io_in(P2_DIR) & 0xBFu8) | 0x80u8);
         }
     }
 
     // No parity, 1 stop bit, 8-bit word, no interrupts by default.
-    SER1_LCR = B_LCR_WORD_SZ0 | B_LCR_WORD_SZ1;
+    io_out(SER1_LCR, B_LCR_WORD_SZ0 | B_LCR_WORD_SZ1);
 
     uart1_set_speed(speed);
 }
 
 pub fn uart1_set_speed(speed: Uart1Speed) {
-    SER1_FCR = SER1_FCR & (B_FCR_FIFO_EN ^ 0xFFu8); // Disable FIFO
-    SER1_LCR = SER1_LCR | B_LCR_DLAB;               // Enable divisor latch access
-    SER1_DIV = 1u8;
-    SER1_DLM = 0u8;
+    io_out(SER1_FCR, io_in(SER1_FCR) & (B_FCR_FIFO_EN ^ 0xFFu8)); // Disable FIFO
+    io_out(SER1_LCR, io_in(SER1_LCR) | B_LCR_DLAB);               // Enable divisor latch access
+    io_out(SER1_DIV, 1u8);
+    io_out(SER1_DLM, 0u8);
     match speed {
         Uart1Speed::Baud115200 => {
             // { SER1_DLM, SER1_DLL } = Fsys(48M) * 2 / SER1_DIV / 16 / 115200
-            SER1_DLL = 52u8;
+            io_out(SER1_DLL, 52u8);
         }
         Uart1Speed::Baud1M => {
-            SER1_DLL = 6u8;
+            io_out(SER1_DLL, 6u8);
         }
         Uart1Speed::Baud3M => {
-            SER1_DLL = 2u8;
+            io_out(SER1_DLL, 2u8);
         }
     }
-    SER1_LCR = SER1_LCR & (B_LCR_DLAB ^ 0xFFu8);
-    SER1_FCR = B_FCR_FIFO_EN; // Enable FIFO
+    io_out(SER1_LCR, io_in(SER1_LCR) & (B_LCR_DLAB ^ 0xFFu8));
+    io_out(SER1_FCR, B_FCR_FIFO_EN); // Enable FIFO
 }
 
 pub fn uart1_send(val: u8) {
-    while (SER1_LSR & B_LSR_T_FIFO_EMP) == 0u8 {}
-    SER1_FIFO = val;
+    while (io_in(SER1_LSR) & B_LSR_T_FIFO_EMP) == 0u8 {}
+    io_out(SER1_FIFO, val);
 }
 
 pub fn uart1_sent() -> bool {
-    (SER1_LSR & B_LSR_T_ALL_EMP) != 0u8
+    (io_in(SER1_LSR) & B_LSR_T_ALL_EMP) != 0u8
 }
 
 pub fn uart1_ready() -> bool {
-    (SER1_LSR & B_LSR_DATA_RDY) != 0u8
+    (io_in(SER1_LSR) & B_LSR_DATA_RDY) != 0u8
 }
 
 pub fn uart1_recv() -> u8 {
     while !uart1_ready() {}
-    SER1_FIFO
+    io_in(SER1_FIFO)
 }

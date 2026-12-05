@@ -39,28 +39,46 @@ const EP2_DMA_ADDR_L: u8 = 0x80u8;
 const EP3_DMA_ADDR_H: u8 = 0x16u8;
 const EP3_DMA_ADDR_L: u8 = 0xC0u8;
 
-static mut EP0_BUF: [u8; 64] in XData @ 0x1600;
-static mut EP1_BUF: [u8; 64] in XData @ 0x1640;
-static mut EP2_BUF: [u8; 64] in XData @ 0x1680;
-static mut EP3_BUF: [u8; 64] in XData @ 0x16C0;
+#[space(XData)]
+static mut EP0_BUF: [u8; 64] @ 0x1600;
+#[space(XData)]
+static mut EP1_BUF: [u8; 64] @ 0x1640;
+#[space(XData)]
+static mut EP2_BUF: [u8; 64] @ 0x1680;
+#[space(XData)]
+static mut EP3_BUF: [u8; 64] @ 0x16C0;
 
 // Descriptor storage configured before enabling IE_USB
 const DESC_STR0: [u8; 4] = [4u8, USB_DESC_STRING, 0x09u8, 0x04u8];
 
-static mut DESC_DEV: [u8; 18] in XData = [0u8; 18];
-static mut DESC_DEV_LEN: u8 in Data = 0u8;
-static mut DESC_CFG: [u8; 128] in XData = [0u8; 128];
-static mut DESC_CFG_LEN: u8 in Data = 0u8;
-static mut DESC_QUAL: [u8; 10] in XData = [0u8; 10];
-static mut DESC_QUAL_LEN: u8 in Data = 0u8;
-static mut DESC_STR1: [u8; 68] in XData = [0u8; 68];
-static mut DESC_STR1_LEN: u8 in Data = 0u8;
-static mut DESC_STR2: [u8; 68] in XData = [0u8; 68];
-static mut DESC_STR2_LEN: u8 in Data = 0u8;
-static mut DESC_STR3: [u8; 68] in XData = [0u8; 68];
-static mut DESC_STR3_LEN: u8 in Data = 0u8;
-static mut DESC_HID_RPT: [u8; 128] in XData = [0u8; 128];
-static mut DESC_HID_RPT_LEN: u8 in Data = 0u8;
+#[space(XData)]
+static mut DESC_DEV: [u8; 18] = [0u8; 18];
+#[space(Data)]
+static mut DESC_DEV_LEN: u8 = 0u8;
+#[space(XData)]
+static mut DESC_CFG: [u8; 128] = [0u8; 128];
+#[space(Data)]
+static mut DESC_CFG_LEN: u8 = 0u8;
+#[space(XData)]
+static mut DESC_QUAL: [u8; 10] = [0u8; 10];
+#[space(Data)]
+static mut DESC_QUAL_LEN: u8 = 0u8;
+#[space(XData)]
+static mut DESC_STR1: [u8; 68] = [0u8; 68];
+#[space(Data)]
+static mut DESC_STR1_LEN: u8 = 0u8;
+#[space(XData)]
+static mut DESC_STR2: [u8; 68] = [0u8; 68];
+#[space(Data)]
+static mut DESC_STR2_LEN: u8 = 0u8;
+#[space(XData)]
+static mut DESC_STR3: [u8; 68] = [0u8; 68];
+#[space(Data)]
+static mut DESC_STR3_LEN: u8 = 0u8;
+#[space(XData)]
+static mut DESC_HID_RPT: [u8; 128] = [0u8; 128];
+#[space(Data)]
+static mut DESC_HID_RPT_LEN: u8 = 0u8;
 
 // Descriptor source tags for multi-packet EP0 IN transfers
 const SRC_NONE: u8 = 0u8;
@@ -76,41 +94,56 @@ const SRC_HID_RPT: u8 = 9u8;
 
 // USB ISR-owned state
 #[owned_by(Usb)]
-static mut UD_STATE: u8 in Data = 0u8;
+#[space(Data)]
+static mut UD_STATE: u8 = 0u8;
 #[owned_by(Usb)]
-static mut UD_FLAGS: u8 in Data = 0u8;
+#[space(Data)]
+static mut UD_FLAGS: u8 = 0u8;
 #[owned_by(Usb)]
-static mut UD_PROFILE: u8 in Data = 0u8;
+#[space(Data)]
+static mut UD_PROFILE: u8 = 0u8;
 #[owned_by(Usb)]
-static mut UD_CONFIG_VAL: u8 in Data = 0u8;
+#[space(Data)]
+static mut UD_CONFIG_VAL: u8 = 0u8;
 
 #[owned_by(Usb)]
-static mut LAST_REQ_TYPE: u8 in Data = 0u8;
+#[space(Data)]
+static mut LAST_REQ_TYPE: u8 = 0u8;
 #[owned_by(Usb)]
-static mut LAST_REQ: u8 in Data = 0u8;
+#[space(Data)]
+static mut LAST_REQ: u8 = 0u8;
 #[owned_by(Usb)]
-static mut LAST_VAL: u16 in Data = 0u16;
+#[space(Data)]
+static mut LAST_VAL: u16 = 0u16;
 #[owned_by(Usb)]
-static mut LAST_LEN: u16 in Data = 0u16;
+#[space(Data)]
+static mut LAST_LEN: u16 = 0u16;
 
 #[owned_by(Usb)]
-static mut SEND_SRC: u8 in Data = SRC_NONE;
+#[space(Data)]
+static mut SEND_SRC: u8 = SRC_NONE;
 #[owned_by(Usb)]
-static mut SEND_OFF: u8 in Data = 0u8;
+#[space(Data)]
+static mut SEND_OFF: u8 = 0u8;
 #[owned_by(Usb)]
-static mut SEND_REM: u8 in Data = 0u8;
+#[space(Data)]
+static mut SEND_REM: u8 = 0u8;
 
 // CDC ACM line coding state: 115200 bps, 1 stop bit, no parity, 8 data bits
 #[owned_by(Usb)]
-static mut CDC_LINE_CODING: [u8; 7] in XData = [0x00u8, 0xC2u8, 0x01u8, 0x00u8, 0u8, 0u8, 8u8];
+#[space(XData)]
+static mut CDC_LINE_CODING: [u8; 7] = [0x00u8, 0xC2u8, 0x01u8, 0x00u8, 0u8, 0u8, 8u8];
 #[owned_by(Usb)]
-static mut CDC_LAST_CLASS_REQ: u8 in Data = 0u8;
+#[space(Data)]
+static mut CDC_LAST_CLASS_REQ: u8 = 0u8;
 
 // HID GET_REPORT snapshot buffer
 #[owned_by(Usb)]
-static mut HID_REPORT_BUF: [u8; 64] in XData = [0u8; 64];
+#[space(XData)]
+static mut HID_REPORT_BUF: [u8; 64] = [0u8; 64];
 #[owned_by(Usb)]
-static mut HID_REPORT_LEN: u8 in Data = 0u8;
+#[space(Data)]
+static mut HID_REPORT_LEN: u8 = 0u8;
 
 // Lock-free bulk OUT receive queue (EP2 OUT -> main thread)
 static mut USB_EP2_RX_Q: Queue<u8, 64>;
@@ -208,42 +241,42 @@ fn read_desc_byte(src: u8, idx: u8) -> u8 {
 
 fn isr_ep_in(ep: u8) {
     if ep == 1u8 {
-        UEP1_T_LEN = 0u8;
-        UEP1_CTRL = (UEP1_CTRL & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_NAK;
+        io_out(UEP1_T_LEN, 0u8);
+        io_out(UEP1_CTRL, (io_in(UEP1_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_NAK);
     } else if ep == 2u8 {
-        UEP2_T_LEN = 0u8;
-        UEP2_CTRL = (UEP2_CTRL & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_NAK;
+        io_out(UEP2_T_LEN, 0u8);
+        io_out(UEP2_CTRL, (io_in(UEP2_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_NAK);
     } else {
-        UEP3_T_LEN = 0u8;
-        UEP3_CTRL = (UEP3_CTRL & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_NAK;
+        io_out(UEP3_T_LEN, 0u8);
+        io_out(UEP3_CTRL, (io_in(UEP3_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_NAK);
     }
 }
 
 fn isr_ep_out(ep: u8) {
-    let rx_len: u8 = USB_RX_LEN;
+    let rx_len: u8 = io_in(USB_RX_LEN);
     if ep == 2u8 {
         for i in 0u8..rx_len {
             let _ok: bool = USB_EP2_RX_Q.push(EP2_BUF[i as u16]);
         }
-        UEP2_T_LEN = 0u8;
-        UEP2_CTRL = UEP2_CTRL ^ B_UEP_R_TOG;
+        io_out(UEP2_T_LEN, 0u8);
+        io_out(UEP2_CTRL, io_in(UEP2_CTRL) ^ B_UEP_R_TOG);
     } else if ep == 1u8 {
-        UEP1_T_LEN = 0u8;
-        UEP1_CTRL = UEP1_CTRL ^ B_UEP_R_TOG;
+        io_out(UEP1_T_LEN, 0u8);
+        io_out(UEP1_CTRL, io_in(UEP1_CTRL) ^ B_UEP_R_TOG);
     } else {
-        UEP3_T_LEN = 0u8;
-        UEP3_CTRL = UEP3_CTRL ^ B_UEP_R_TOG;
+        io_out(UEP3_T_LEN, 0u8);
+        io_out(UEP3_CTRL, io_in(UEP3_CTRL) ^ B_UEP_R_TOG);
     }
 }
 
-#[interrupt(Usb, using(1))]
+#[interrupt(Usb, using(bank1))]
 fn usb_int() {
-    if UIF_TRANSFER {
-        let st: u8 = USB_INT_ST;
+    if io_bit_in(USB_INT_FG, UIF_TRANSFER_BIT) {
+        let st: u8 = io_in(USB_INT_ST);
         let tok_ep: u8 = st & (MASK_UIS_TOKEN | MASK_UIS_ENDP);
         if tok_ep == UIS_TOKEN_SETUP {
-            if USB_RX_LEN != 8u8 {
-                UEP0_CTRL = B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_STALL | UEP_T_RES_STALL;
+            if io_in(USB_RX_LEN) != 8u8 {
+                io_out(UEP0_CTRL, B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_STALL | UEP_T_RES_STALL);
             } else {
                 LAST_REQ_TYPE = EP0_BUF[0];
                 LAST_REQ = EP0_BUF[1];
@@ -359,10 +392,10 @@ fn usb_int() {
                 }
 
                 if !handled {
-                    UEP0_CTRL = B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_STALL | UEP_T_RES_STALL;
+                    io_out(UEP0_CTRL, B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_STALL | UEP_T_RES_STALL);
                 } else if in_place {
-                    UEP0_T_LEN = send_len;
-                    UEP0_CTRL = B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_ACK | UEP_T_RES_ACK;
+                    io_out(UEP0_T_LEN, send_len);
+                    io_out(UEP0_CTRL, B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_ACK | UEP_T_RES_ACK);
                     SEND_SRC = SRC_NONE;
                     SEND_OFF = 0u8;
                     SEND_REM = 0u8;
@@ -371,8 +404,8 @@ fn usb_int() {
                     for i in 0u8..xfer {
                         EP0_BUF[i as u16] = read_desc_byte(send_src, i);
                     }
-                    UEP0_T_LEN = xfer;
-                    UEP0_CTRL = B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_ACK | UEP_T_RES_ACK;
+                    io_out(UEP0_T_LEN, xfer);
+                    io_out(UEP0_CTRL, B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_ACK | UEP_T_RES_ACK);
                     SEND_SRC = send_src;
                     SEND_OFF = xfer;
                     SEND_REM = send_len -% xfer;
@@ -382,8 +415,8 @@ fn usb_int() {
             if (LAST_REQ_TYPE & USB_REQ_TYPE_MASK) == USB_REQ_TYPE_STANDARD
                 && LAST_REQ == USB_SET_ADDRESS
             {
-                USB_DEV_AD = (LAST_VAL & 0x7Fu16) as u8;
-                UEP0_CTRL = UEP_R_RES_ACK | UEP_T_RES_NAK;
+                io_out(USB_DEV_AD, (LAST_VAL & 0x7Fu16) as u8);
+                io_out(UEP0_CTRL, UEP_R_RES_ACK | UEP_T_RES_NAK);
             } else if (LAST_REQ_TYPE & USB_REQ_DIR_MASK) == USB_REQ_DIR_IN {
                 let xfer: u8 = if SEND_REM <= EP0_SIZE { SEND_REM } else { EP0_SIZE };
                 if SEND_SRC != SRC_NONE {
@@ -391,26 +424,26 @@ fn usb_int() {
                         EP0_BUF[i as u16] = read_desc_byte(SEND_SRC, SEND_OFF +% i);
                     }
                 }
-                UEP0_T_LEN = xfer;
-                UEP0_CTRL = UEP0_CTRL ^ (B_UEP_R_TOG | B_UEP_T_TOG);
+                io_out(UEP0_T_LEN, xfer);
+                io_out(UEP0_CTRL, io_in(UEP0_CTRL) ^ (B_UEP_R_TOG | B_UEP_T_TOG));
                 SEND_OFF = SEND_OFF +% xfer;
                 SEND_REM = SEND_REM -% xfer;
             } else {
-                UEP0_CTRL = UEP_R_RES_ACK | UEP_T_RES_NAK;
+                io_out(UEP0_CTRL, UEP_R_RES_ACK | UEP_T_RES_NAK);
             }
         } else if tok_ep == UIS_TOKEN_OUT {
             if (LAST_REQ_TYPE & USB_REQ_DIR_MASK) == USB_REQ_DIR_IN {
-                UEP0_CTRL = UEP_R_RES_ACK | UEP_T_RES_NAK;
+                io_out(UEP0_CTRL, UEP_R_RES_ACK | UEP_T_RES_NAK);
             } else if UD_PROFILE == (UsbDeviceProfile::Cdc as u8) {
-                if CDC_LAST_CLASS_REQ == USB_CDC_SET_LINE_CODING && USB_RX_LEN == 7u8 {
+                if CDC_LAST_CLASS_REQ == USB_CDC_SET_LINE_CODING && io_in(USB_RX_LEN) == 7u8 {
                     for i in 0u8..7u8 {
                         CDC_LINE_CODING[i as u16] = EP0_BUF[i as u16];
                     }
                 }
                 CDC_LAST_CLASS_REQ = 0u8;
-                UEP0_CTRL = UEP0_CTRL ^ B_UEP_R_TOG;
+                io_out(UEP0_CTRL, io_in(UEP0_CTRL) ^ B_UEP_R_TOG);
             } else {
-                UEP0_CTRL = B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_STALL | UEP_T_RES_STALL;
+                io_out(UEP0_CTRL, B_UEP_R_TOG | B_UEP_T_TOG | UEP_R_RES_STALL | UEP_T_RES_STALL);
             }
         } else {
             let tok: u8 = st & MASK_UIS_TOKEN;
@@ -421,34 +454,34 @@ fn usb_int() {
                 isr_ep_out(ep);
             }
         }
-        UIF_TRANSFER = false;
-    } else if UIF_BUS_RST {
-        UEP0_CTRL = UEP_R_RES_ACK | UEP_T_RES_NAK;
+        io_bit_out(USB_INT_FG, UIF_TRANSFER_BIT, false);
+    } else if io_bit_in(USB_INT_FG, UIF_BUS_RST_BIT) {
+        io_out(UEP0_CTRL, UEP_R_RES_ACK | UEP_T_RES_NAK);
         if (UD_FLAGS & (UD_USE_EP1_OUT | UD_USE_EP1_IN)) != 0u8 {
-            UEP1_CTRL = B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK;
+            io_out(UEP1_CTRL, B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK);
         }
         if (UD_FLAGS & (UD_USE_EP2_OUT | UD_USE_EP2_IN)) != 0u8 {
-            UEP2_CTRL = B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK;
+            io_out(UEP2_CTRL, B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK);
         }
         if (UD_FLAGS & (UD_USE_EP3_OUT | UD_USE_EP3_IN)) != 0u8 {
-            UEP3_CTRL = B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK;
+            io_out(UEP3_CTRL, B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK);
         }
-        USB_DEV_AD = 0x00u8;
+        io_out(USB_DEV_AD, 0x00u8);
         UD_CONFIG_VAL = 0u8;
         UD_STATE = UsbDeviceState::Idle as u8;
         SEND_SRC = SRC_NONE;
         SEND_OFF = 0u8;
         SEND_REM = 0u8;
-        UIF_TRANSFER = false;
-        UIF_BUS_RST = false;
-    } else if UIF_SUSPEND {
-        UIF_SUSPEND = false;
+        io_bit_out(USB_INT_FG, UIF_TRANSFER_BIT, false);
+        io_bit_out(USB_INT_FG, UIF_BUS_RST_BIT, false);
+    } else if io_bit_in(USB_INT_FG, UIF_SUSPEND_BIT) {
+        io_bit_out(USB_INT_FG, UIF_SUSPEND_BIT, false);
     }
 }
 
 pub fn usb_device_init(flags: u8, profile: UsbDeviceProfile) {
-    IE_USB = false;
-    USB_CTRL = 0x00u8;
+    io_bit_out(IE_EX, IE_USB_BIT, false);
+    io_out(USB_CTRL, 0x00u8);
 
     critical {
         UD_FLAGS = flags;
@@ -497,25 +530,25 @@ pub fn usb_device_init(flags: u8, profile: UsbDeviceProfile) {
     }
 
     // Initial endpoint reset state
-    UEP0_CTRL = UEP_R_RES_ACK | UEP_T_RES_NAK;
+    io_out(UEP0_CTRL, UEP_R_RES_ACK | UEP_T_RES_NAK);
     if (flags & (UD_USE_EP1_OUT | UD_USE_EP1_IN)) != 0u8 {
-        UEP1_CTRL = B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK;
+        io_out(UEP1_CTRL, B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK);
     }
     if (flags & (UD_USE_EP2_OUT | UD_USE_EP2_IN)) != 0u8 {
-        UEP2_CTRL = B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK;
+        io_out(UEP2_CTRL, B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK);
     }
     if (flags & (UD_USE_EP3_OUT | UD_USE_EP3_IN)) != 0u8 {
-        UEP3_CTRL = B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK;
+        io_out(UEP3_CTRL, B_UEP_AUTO_TOG | UEP_R_RES_ACK | UEP_T_RES_NAK);
     }
-    USB_DEV_AD = 0x00u8;
+    io_out(USB_DEV_AD, 0x00u8);
 
-    UDEV_CTRL = B_UD_DP_PD_DIS | B_UD_DM_PD_DIS;
-    USB_CTRL = B_UC_DEV_PU_EN | B_UC_INT_BUSY | B_UC_DMA_EN;
-    UDEV_CTRL = UDEV_CTRL | B_UD_PORT_EN;
-    USB_INT_FG = 0xFFu8;
-    USB_INT_EN = B_UIE_TRANSFER | B_UIE_BUS_RST;
-    IE_USB = true;
-    EA = true;
+    io_out(UDEV_CTRL, B_UD_DP_PD_DIS | B_UD_DM_PD_DIS);
+    io_out(USB_CTRL, B_UC_DEV_PU_EN | B_UC_INT_BUSY | B_UC_DMA_EN);
+    io_out(UDEV_CTRL, io_in(UDEV_CTRL) | B_UD_PORT_EN);
+    io_out(USB_INT_FG, 0xFFu8);
+    io_out(USB_INT_EN, B_UIE_TRANSFER | B_UIE_BUS_RST);
+    io_bit_out(IE_EX, IE_USB_BIT, true);
+    io_bit_out(IE, EA_BIT, true);
 }
 
 pub fn usb_device_state() -> u8 {
@@ -526,10 +559,10 @@ pub fn usb_device_state() -> u8 {
 
 pub fn usb_device_is_ready_to_send(ep: u8) -> bool {
     match ep {
-        0u8 => (UEP0_CTRL & MASK_UEP_T_RES) != UEP_T_RES_ACK,
-        1u8 => (UEP1_CTRL & MASK_UEP_T_RES) != UEP_T_RES_ACK,
-        2u8 => (UEP2_CTRL & MASK_UEP_T_RES) != UEP_T_RES_ACK,
-        3u8 => (UEP3_CTRL & MASK_UEP_T_RES) != UEP_T_RES_ACK,
+        0u8 => (io_in(UEP0_CTRL) & MASK_UEP_T_RES) != UEP_T_RES_ACK,
+        1u8 => (io_in(UEP1_CTRL) & MASK_UEP_T_RES) != UEP_T_RES_ACK,
+        2u8 => (io_in(UEP2_CTRL) & MASK_UEP_T_RES) != UEP_T_RES_ACK,
+        3u8 => (io_in(UEP3_CTRL) & MASK_UEP_T_RES) != UEP_T_RES_ACK,
         _ => false,
     }
 }
@@ -542,29 +575,29 @@ pub fn usb_device_send(ep: u8, data: &[u8], len_in: u8) {
             EP0_BUF[i as u16] = data[i as u16];
             i = i +% 1u8;
         }
-        UEP0_T_LEN = n;
-        UEP0_CTRL = (UEP0_CTRL & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK;
+        io_out(UEP0_T_LEN, n);
+        io_out(UEP0_CTRL, (io_in(UEP0_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK);
     } else if ep == 1u8 {
         while i < n {
             EP1_BUF[i as u16] = data[i as u16];
             i = i +% 1u8;
         }
-        UEP1_T_LEN = n;
-        UEP1_CTRL = (UEP1_CTRL & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK;
+        io_out(UEP1_T_LEN, n);
+        io_out(UEP1_CTRL, (io_in(UEP1_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK);
     } else if ep == 2u8 {
         while i < n {
             EP2_BUF[i as u16] = data[i as u16];
             i = i +% 1u8;
         }
-        UEP2_T_LEN = n;
-        UEP2_CTRL = (UEP2_CTRL & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK;
+        io_out(UEP2_T_LEN, n);
+        io_out(UEP2_CTRL, (io_in(UEP2_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK);
     } else if ep == 3u8 {
         while i < n {
             EP3_BUF[i as u16] = data[i as u16];
             i = i +% 1u8;
         }
-        UEP3_T_LEN = n;
-        UEP3_CTRL = (UEP3_CTRL & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK;
+        io_out(UEP3_T_LEN, n);
+        io_out(UEP3_CTRL, (io_in(UEP3_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK);
     }
 }
 

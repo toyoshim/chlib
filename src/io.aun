@@ -3,132 +3,134 @@
 // found in the LICENSE file.
 
 // CH559 Special Function Registers (SFR)
-pub volatile static mut P0: u8 in Sfr @ 0x80;
-pub volatile static mut ROM_ADDR_L: u8 in Sfr @ 0x84;
-pub volatile static mut ROM_ADDR_H: u8 in Sfr @ 0x85;
-pub volatile static mut ROM_STATUS: u8 in Sfr @ 0x86;
-pub volatile static mut ROM_CTRL: u8 in Sfr @ 0x86;
-pub volatile static mut PCON: u8 in Sfr @ 0x87;
-pub volatile static mut TMOD: u8 in Sfr @ 0x89;
-pub volatile static mut TL0: u8 in Sfr @ 0x8A;
-pub volatile static mut TH0: u8 in Sfr @ 0x8C;
-pub volatile static mut TH1: u8 in Sfr @ 0x8D;
-pub volatile static mut ROM_DATA_L: u8 in Sfr @ 0x8E;
-pub volatile static mut ROM_DATA_H: u8 in Sfr @ 0x8F;
-pub volatile static mut P1: u8 in Sfr @ 0x90;
-pub volatile static mut SER1_IER: u8 in Sfr @ 0x91;
-pub volatile static mut SER1_DLM: u8 in Sfr @ 0x91;
-pub volatile static mut SER1_IIR: u8 in Sfr @ 0x92;
-pub volatile static mut SER1_FCR: u8 in Sfr @ 0x92;
-pub volatile static mut SER1_LCR: u8 in Sfr @ 0x93;
-pub volatile static mut SER1_MCR: u8 in Sfr @ 0x94;
-pub volatile static mut SER1_LSR: u8 in Sfr @ 0x95;
-pub volatile static mut SER1_DIV: u8 in Sfr @ 0x97;
-pub volatile static mut SER1_ADDR: u8 in Sfr @ 0x97;
-pub volatile static mut SBUF: u8 in Sfr @ 0x99;
-pub volatile static mut SER1_FIFO: u8 in Sfr @ 0x9A;
-pub volatile static mut SER1_DLL: u8 in Sfr @ 0x9A;
-pub volatile static mut PWM_DATA: u8 in Sfr @ 0x9C;
-pub volatile static mut PWM_CTRL: u8 in Sfr @ 0x9D;
-pub volatile static mut PWM_CK_SE: u8 in Sfr @ 0x9E;
-pub volatile static mut PWM_CYCLE: u8 in Sfr @ 0x9F;
-pub volatile static mut P2: u8 in Sfr @ 0xA0;
-pub volatile static mut SAFE_MOD: u8 in Sfr @ 0xA1;
-pub volatile static mut XBUS_AUX: u8 in Sfr @ 0xA2;
-pub volatile static mut T3_SETUP: u8 in Sfr @ 0xA3;
-pub volatile static mut T3_CK_SE_L: u8 in Sfr @ 0xA4;
-pub volatile static mut T3_COUNT_L: u8 in Sfr @ 0xA4;
-pub volatile static mut T3_CK_SE_H: u8 in Sfr @ 0xA5;
-pub volatile static mut T3_COUNT_H: u8 in Sfr @ 0xA5;
-pub volatile static mut T3_END_L: u8 in Sfr @ 0xA6;
-pub volatile static mut T3_END_H: u8 in Sfr @ 0xA7;
-pub volatile static mut IE: u8 in Sfr @ 0xA8;
-pub volatile static mut T3_STAT: u8 in Sfr @ 0xA9;
-pub volatile static mut T3_CTRL: u8 in Sfr @ 0xAA;
-pub volatile static mut P3: u8 in Sfr @ 0xB0;
-pub volatile static mut GLOBAL_CFG: u8 in Sfr @ 0xB1;
-pub volatile static mut PLL_CFG: u8 in Sfr @ 0xB2;
-pub volatile static mut CLOCK_CFG: u8 in Sfr @ 0xB3;
-pub volatile static mut IP: u8 in Sfr @ 0xB8;
-pub volatile static mut P1_IE: u8 in Sfr @ 0xB9;
-pub volatile static mut P1_DIR: u8 in Sfr @ 0xBA;
-pub volatile static mut P1_PU: u8 in Sfr @ 0xBB;
-pub volatile static mut P2_DIR: u8 in Sfr @ 0xBC;
-pub volatile static mut P2_PU: u8 in Sfr @ 0xBD;
-pub volatile static mut P3_DIR: u8 in Sfr @ 0xBE;
-pub volatile static mut P3_PU: u8 in Sfr @ 0xBF;
-pub volatile static mut P4_OUT: u8 in Sfr @ 0xC0;
-pub volatile static mut P4_IN: u8 in Sfr @ 0xC1;
-pub volatile static mut P4_DIR: u8 in Sfr @ 0xC2;
-pub volatile static mut P4_PU: u8 in Sfr @ 0xC3;
-pub volatile static mut P0_DIR: u8 in Sfr @ 0xC4;
-pub volatile static mut P0_PU: u8 in Sfr @ 0xC5;
-pub volatile static mut PORT_CFG: u8 in Sfr @ 0xC6;
-pub volatile static mut P5_IN: u8 in Sfr @ 0xC7;
-pub volatile static mut T2MOD: u8 in Sfr @ 0xC9;
-pub volatile static mut PIN_FUNC: u8 in Sfr @ 0xCE;
-pub volatile static mut GPIO_IE: u8 in Sfr @ 0xCF;
-pub volatile static mut USB_RX_LEN: u8 in Sfr @ 0xD1;
-pub volatile static mut UEP1_CTRL: u8 in Sfr @ 0xD2;
-pub volatile static mut UH_SETUP: u8 in Sfr @ 0xD2;
-pub volatile static mut UEP1_T_LEN: u8 in Sfr @ 0xD3;
-pub volatile static mut UEP2_CTRL: u8 in Sfr @ 0xD4;
-pub volatile static mut UH_RX_CTRL: u8 in Sfr @ 0xD4;
-pub volatile static mut UEP2_T_LEN: u8 in Sfr @ 0xD5;
-pub volatile static mut UH_EP_PID: u8 in Sfr @ 0xD5;
-pub volatile static mut UEP3_CTRL: u8 in Sfr @ 0xD6;
-pub volatile static mut UH_TX_CTRL: u8 in Sfr @ 0xD6;
-pub volatile static mut UEP3_T_LEN: u8 in Sfr @ 0xD7;
-pub volatile static mut UH_TX_LEN: u8 in Sfr @ 0xD7;
-pub volatile static mut USB_INT_FG: u8 in Sfr @ 0xD8;
-pub volatile static mut USB_INT_ST: u8 in Sfr @ 0xD9;
-pub volatile static mut USB_MIS_ST: u8 in Sfr @ 0xDA;
-pub volatile static mut USB_HUB_ST: u8 in Sfr @ 0xDB;
-pub volatile static mut UEP0_CTRL: u8 in Sfr @ 0xDC;
-pub volatile static mut UEP0_T_LEN: u8 in Sfr @ 0xDD;
-pub volatile static mut USB_INT_EN: u8 in Sfr @ 0xE1;
-pub volatile static mut USB_CTRL: u8 in Sfr @ 0xE2;
-pub volatile static mut USB_DEV_AD: u8 in Sfr @ 0xE3;
-pub volatile static mut UDEV_CTRL: u8 in Sfr @ 0xE4;
-pub volatile static mut UHUB0_CTRL: u8 in Sfr @ 0xE4;
-pub volatile static mut UHUB1_CTRL: u8 in Sfr @ 0xE5;
-pub volatile static mut IE_EX: u8 in Sfr @ 0xE8;
-pub volatile static mut IP_EX: u8 in Sfr @ 0xE9;
-pub volatile static mut ADC_CK_SE: u8 in Sfr @ 0xEF;
-pub volatile static mut ADC_STAT: u8 in Sfr @ 0xF1;
-pub volatile static mut ADC_CTRL: u8 in Sfr @ 0xF2;
-pub volatile static mut ADC_CHANN: u8 in Sfr @ 0xF3;
-pub volatile static mut ADC_FIFO_L: u8 in Sfr @ 0xF4;
-pub volatile static mut ADC_FIFO_H: u8 in Sfr @ 0xF5;
-pub volatile static mut ADC_SETUP: u8 in Sfr @ 0xF6;
-pub volatile static mut ADC_EX_SW: u8 in Sfr @ 0xF7;
-pub volatile static mut RESET_KEEP: u8 in Sfr @ 0xFE;
+pub const P0: u8 = 0x80u8;
+pub const ROM_ADDR_L: u8 = 0x84u8;
+pub const ROM_ADDR_H: u8 = 0x85u8;
+pub const ROM_STATUS: u8 = 0x86u8;
+pub const ROM_CTRL: u8 = 0x86u8;
+pub const PCON: u8 = 0x87u8;
+pub const TCON: u8 = 0x88u8;
+pub const TMOD: u8 = 0x89u8;
+pub const TL0: u8 = 0x8Au8;
+pub const TH0: u8 = 0x8Cu8;
+pub const TH1: u8 = 0x8Du8;
+pub const ROM_DATA_L: u8 = 0x8Eu8;
+pub const ROM_DATA_H: u8 = 0x8Fu8;
+pub const P1: u8 = 0x90u8;
+pub const SER1_IER: u8 = 0x91u8;
+pub const SER1_DLM: u8 = 0x91u8;
+pub const SER1_IIR: u8 = 0x92u8;
+pub const SER1_FCR: u8 = 0x92u8;
+pub const SER1_LCR: u8 = 0x93u8;
+pub const SER1_MCR: u8 = 0x94u8;
+pub const SER1_LSR: u8 = 0x95u8;
+pub const SER1_DIV: u8 = 0x97u8;
+pub const SER1_ADDR: u8 = 0x97u8;
+pub const SCON: u8 = 0x98u8;
+pub const SBUF: u8 = 0x99u8;
+pub const SER1_FIFO: u8 = 0x9Au8;
+pub const SER1_DLL: u8 = 0x9Au8;
+pub const PWM_DATA: u8 = 0x9Cu8;
+pub const PWM_CTRL: u8 = 0x9Du8;
+pub const PWM_CK_SE: u8 = 0x9Eu8;
+pub const PWM_CYCLE: u8 = 0x9Fu8;
+pub const P2: u8 = 0xA0u8;
+pub const SAFE_MOD: u8 = 0xA1u8;
+pub const XBUS_AUX: u8 = 0xA2u8;
+pub const T3_SETUP: u8 = 0xA3u8;
+pub const T3_CK_SE_L: u8 = 0xA4u8;
+pub const T3_COUNT_L: u8 = 0xA4u8;
+pub const T3_CK_SE_H: u8 = 0xA5u8;
+pub const T3_COUNT_H: u8 = 0xA5u8;
+pub const T3_END_L: u8 = 0xA6u8;
+pub const T3_END_H: u8 = 0xA7u8;
+pub const IE: u8 = 0xA8u8;
+pub const T3_STAT: u8 = 0xA9u8;
+pub const T3_CTRL: u8 = 0xAAu8;
+pub const P3: u8 = 0xB0u8;
+pub const GLOBAL_CFG: u8 = 0xB1u8;
+pub const PLL_CFG: u8 = 0xB2u8;
+pub const CLOCK_CFG: u8 = 0xB3u8;
+pub const IP: u8 = 0xB8u8;
+pub const P1_IE: u8 = 0xB9u8;
+pub const P1_DIR: u8 = 0xBAu8;
+pub const P1_PU: u8 = 0xBBu8;
+pub const P2_DIR: u8 = 0xBCu8;
+pub const P2_PU: u8 = 0xBDu8;
+pub const P3_DIR: u8 = 0xBEu8;
+pub const P3_PU: u8 = 0xBFu8;
+pub const P4_OUT: u8 = 0xC0u8;
+pub const P4_IN: u8 = 0xC1u8;
+pub const P4_DIR: u8 = 0xC2u8;
+pub const P4_PU: u8 = 0xC3u8;
+pub const P0_DIR: u8 = 0xC4u8;
+pub const P0_PU: u8 = 0xC5u8;
+pub const PORT_CFG: u8 = 0xC6u8;
+pub const P5_IN: u8 = 0xC7u8;
+pub const T2MOD: u8 = 0xC9u8;
+pub const PIN_FUNC: u8 = 0xCEu8;
+pub const GPIO_IE: u8 = 0xCFu8;
+pub const USB_RX_LEN: u8 = 0xD1u8;
+pub const UEP1_CTRL: u8 = 0xD2u8;
+pub const UH_SETUP: u8 = 0xD2u8;
+pub const UEP1_T_LEN: u8 = 0xD3u8;
+pub const UEP2_CTRL: u8 = 0xD4u8;
+pub const UH_RX_CTRL: u8 = 0xD4u8;
+pub const UEP2_T_LEN: u8 = 0xD5u8;
+pub const UH_EP_PID: u8 = 0xD5u8;
+pub const UEP3_CTRL: u8 = 0xD6u8;
+pub const UH_TX_CTRL: u8 = 0xD6u8;
+pub const UEP3_T_LEN: u8 = 0xD7u8;
+pub const UH_TX_LEN: u8 = 0xD7u8;
+pub const USB_INT_FG: u8 = 0xD8u8;
+pub const USB_INT_ST: u8 = 0xD9u8;
+pub const USB_MIS_ST: u8 = 0xDAu8;
+pub const USB_HUB_ST: u8 = 0xDBu8;
+pub const UEP0_CTRL: u8 = 0xDCu8;
+pub const UEP0_T_LEN: u8 = 0xDDu8;
+pub const USB_INT_EN: u8 = 0xE1u8;
+pub const USB_CTRL: u8 = 0xE2u8;
+pub const USB_DEV_AD: u8 = 0xE3u8;
+pub const UDEV_CTRL: u8 = 0xE4u8;
+pub const UHUB0_CTRL: u8 = 0xE4u8;
+pub const UHUB1_CTRL: u8 = 0xE5u8;
+pub const IE_EX: u8 = 0xE8u8;
+pub const IP_EX: u8 = 0xE9u8;
+pub const ADC_CK_SE: u8 = 0xEFu8;
+pub const ADC_STAT: u8 = 0xF1u8;
+pub const ADC_CTRL: u8 = 0xF2u8;
+pub const ADC_CHANN: u8 = 0xF3u8;
+pub const ADC_FIFO_L: u8 = 0xF4u8;
+pub const ADC_FIFO_H: u8 = 0xF5u8;
+pub const ADC_SETUP: u8 = 0xF6u8;
+pub const ADC_EX_SW: u8 = 0xF7u8;
+pub const RESET_KEEP: u8 = 0xFEu8;
 
 // Bit-addressable SFR bits
-pub volatile static mut P0_0: bool in Bit @ 0x80;
-pub volatile static mut P0_1: bool in Bit @ 0x81;
-pub volatile static mut P0_2: bool in Bit @ 0x82;
-pub volatile static mut P0_3: bool in Bit @ 0x83;
-pub volatile static mut TR0: bool in Bit @ 0x8C;
-pub volatile static mut TR1: bool in Bit @ 0x8E;
-pub volatile static mut P1_0: bool in Bit @ 0x90;
-pub volatile static mut P1_5: bool in Bit @ 0x95;
-pub volatile static mut TI: bool in Bit @ 0x99;
-pub volatile static mut REN: bool in Bit @ 0x9C;
-pub volatile static mut SM1: bool in Bit @ 0x9E;
-pub volatile static mut SM0: bool in Bit @ 0x9F;
-pub volatile static mut ET0: bool in Bit @ 0xA9;
-pub volatile static mut E_DIS: bool in Bit @ 0xAE;
-pub volatile static mut EA: bool in Bit @ 0xAF;
-pub volatile static mut UIF_BUS_RST: bool in Bit @ 0xD8;
-pub volatile static mut UIF_DETECT: bool in Bit @ 0xD8;
-pub volatile static mut UIF_TRANSFER: bool in Bit @ 0xD9;
-pub volatile static mut UIF_SUSPEND: bool in Bit @ 0xDA;
-pub volatile static mut U_TOG_OK: bool in Bit @ 0xDE;
-pub volatile static mut IE_TMR3: bool in Bit @ 0xE9;
-pub volatile static mut IE_USB: bool in Bit @ 0xEA;
-pub volatile static mut IE_UART1: bool in Bit @ 0xEC;
-pub volatile static mut IE_GPIO: bool in Bit @ 0xEE;
+pub const P0_0_BIT: u8 = 0u8; // P0
+pub const P0_1_BIT: u8 = 1u8; // P0
+pub const P0_2_BIT: u8 = 2u8; // P0
+pub const P0_3_BIT: u8 = 3u8; // P0
+pub const TR0_BIT: u8 = 4u8; // TCON
+pub const TR1_BIT: u8 = 6u8; // TCON
+pub const P1_0_BIT: u8 = 0u8; // P1
+pub const P1_5_BIT: u8 = 5u8; // P1
+pub const TI_BIT: u8 = 1u8; // SCON
+pub const REN_BIT: u8 = 4u8; // SCON
+pub const SM1_BIT: u8 = 6u8; // SCON
+pub const SM0_BIT: u8 = 7u8; // SCON
+pub const ET0_BIT: u8 = 1u8; // IE
+pub const E_DIS_BIT: u8 = 6u8; // IE
+pub const EA_BIT: u8 = 7u8; // IE
+pub const UIF_BUS_RST_BIT: u8 = 0u8; // USB_INT_FG
+pub const UIF_DETECT_BIT: u8 = 0u8; // USB_INT_FG
+pub const UIF_TRANSFER_BIT: u8 = 1u8; // USB_INT_FG
+pub const UIF_SUSPEND_BIT: u8 = 2u8; // USB_INT_FG
+pub const U_TOG_OK_BIT: u8 = 6u8; // USB_INT_FG
+pub const IE_TMR3_BIT: u8 = 1u8; // IE_EX
+pub const IE_USB_BIT: u8 = 2u8; // IE_EX
+pub const IE_UART1_BIT: u8 = 4u8; // IE_EX
+pub const IE_GPIO_BIT: u8 = 6u8; // IE_EX
 
 // Bitfield constants
 pub const SMOD: u8 = 0x80u8;
@@ -185,21 +187,36 @@ pub const B_IE_IO_EDGE: u8 = 0x80u8;
 pub const B_IE_RXD0_LO: u8 = 0x01u8;
 
 // USB XRAM-mapped MMIO registers (0x2446..0x244F)
-pub volatile static mut UEP4_1_MOD: u8 in XMmio @ 0x2446;
-pub volatile static mut UEP2_3_MOD: u8 in XMmio @ 0x2447;
-pub volatile static mut UH_EP_MOD: u8 in XMmio @ 0x2447;
-pub volatile static mut UEP0_DMA_H: u8 in XMmio @ 0x2448;
-pub volatile static mut UEP0_DMA_L: u8 in XMmio @ 0x2449;
-pub volatile static mut UEP1_DMA_H: u8 in XMmio @ 0x244A;
-pub volatile static mut UEP1_DMA_L: u8 in XMmio @ 0x244B;
-pub volatile static mut UEP2_DMA_H: u8 in XMmio @ 0x244C;
-pub volatile static mut UEP2_DMA_L: u8 in XMmio @ 0x244D;
-pub volatile static mut UEP3_DMA_H: u8 in XMmio @ 0x244E;
-pub volatile static mut UEP3_DMA_L: u8 in XMmio @ 0x244F;
-pub volatile static mut UH_RX_DMA_H: u8 in XMmio @ 0x244C;
-pub volatile static mut UH_RX_DMA_L: u8 in XMmio @ 0x244D;
-pub volatile static mut UH_TX_DMA_H: u8 in XMmio @ 0x244E;
-pub volatile static mut UH_TX_DMA_L: u8 in XMmio @ 0x244F;
+#[space(XMmio)]
+pub volatile static mut UEP4_1_MOD: u8 @ 0x2446;
+#[space(XMmio)]
+pub volatile static mut UEP2_3_MOD: u8 @ 0x2447;
+#[space(XMmio)]
+pub volatile static mut UH_EP_MOD: u8 @ 0x2447;
+#[space(XMmio)]
+pub volatile static mut UEP0_DMA_H: u8 @ 0x2448;
+#[space(XMmio)]
+pub volatile static mut UEP0_DMA_L: u8 @ 0x2449;
+#[space(XMmio)]
+pub volatile static mut UEP1_DMA_H: u8 @ 0x244A;
+#[space(XMmio)]
+pub volatile static mut UEP1_DMA_L: u8 @ 0x244B;
+#[space(XMmio)]
+pub volatile static mut UEP2_DMA_H: u8 @ 0x244C;
+#[space(XMmio)]
+pub volatile static mut UEP2_DMA_L: u8 @ 0x244D;
+#[space(XMmio)]
+pub volatile static mut UEP3_DMA_H: u8 @ 0x244E;
+#[space(XMmio)]
+pub volatile static mut UEP3_DMA_L: u8 @ 0x244F;
+#[space(XMmio)]
+pub volatile static mut UH_RX_DMA_H: u8 @ 0x244C;
+#[space(XMmio)]
+pub volatile static mut UH_RX_DMA_L: u8 @ 0x244D;
+#[space(XMmio)]
+pub volatile static mut UH_TX_DMA_H: u8 @ 0x244E;
+#[space(XMmio)]
+pub volatile static mut UH_TX_DMA_L: u8 @ 0x244F;
 
 // USB status / control bitfields
 pub const MASK_UIS_ENDP: u8 = 0x0Fu8;

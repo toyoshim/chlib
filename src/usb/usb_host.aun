@@ -82,55 +82,96 @@ const UH_RX_DMA_ADDR_L: u8 = 0x00u8;
 const UH_TX_DMA_ADDR_H: u8 = 0x15u8;
 const UH_TX_DMA_ADDR_L: u8 = 0x40u8;
 
-static mut UH_RX_BUF: [u8; 64] in XData @ 0x1500;
-static mut UH_TX_BUF: [u8; 64] in XData @ 0x1540;
+#[space(XData)]
+static mut UH_RX_BUF: [u8; 64] @ 0x1500;
+#[space(XData)]
+static mut UH_TX_BUF: [u8; 64] @ 0x1540;
 
 // Shared 1KB transfer/descriptor buffer in XRAM
-pub static mut UH_BUF: [u8; 1024] in XData = [0u8; 1024];
+#[space(XData)]
+pub static mut UH_BUF: [u8; 1024] = [0u8; 1024];
 
-static mut UH_SETUP_PKT: [u8; 8] in XData = [0u8; 8];
-static mut EP_MAX_PKT: [u16; 32] in XData = [0u16; 32];
-static mut BULK_OUT_TOG: [u8; 32] in XData = [0u8; 32];
+#[space(XData)]
+static mut UH_SETUP_PKT: [u8; 8] = [0u8; 8];
+#[space(XData)]
+static mut EP_MAX_PKT: [u16; 32] = [0u16; 32];
+#[space(XData)]
+static mut BULK_OUT_TOG: [u8; 32] = [0u8; 32];
 
-static mut UH_FLAGS: u8 in Data = 0u8;
-static mut TX_LOCK: u8 in Data = 0xFFu8; // 0xFF = unlocked, 0 or 1 = locked hub
-static mut TX_BUF_OFF: u16 in XData = 0u16;
-static mut TX_BUF_IS_SETUP: bool in Data = false;
-static mut TX_SIZE: u16 in XData = 0u16;
-static mut TX_RECV_STATE: u8 in Data = ST_IDLE;
-static mut TX_EP_PID: u8 in Data = 0u8;
-static mut TX_STAGE: u8 in Data = 0u8; // 0: setup, 1: status, 2: non-setup data
-static mut USER_REQ_SIZE: u16 in XData = 0u16;
+#[space(Data)]
+static mut UH_FLAGS: u8 = 0u8;
+#[space(Data)]
+static mut TX_LOCK: u8 = 0xFFu8; // 0xFF = unlocked, 0 or 1 = locked hub
+#[space(XData)]
+static mut TX_BUF_OFF: u16 = 0u16;
+#[space(Data)]
+static mut TX_BUF_IS_SETUP: bool = false;
+#[space(XData)]
+static mut TX_SIZE: u16 = 0u16;
+#[space(Data)]
+static mut TX_RECV_STATE: u8 = ST_IDLE;
+#[space(Data)]
+static mut TX_EP_PID: u8 = 0u8;
+#[space(Data)]
+static mut TX_STAGE: u8 = 0u8; // 0: setup, 1: status, 2: non-setup data
+#[space(XData)]
+static mut USER_REQ_SIZE: u16 = 0u16;
 
-static mut HUB_ST: [u8; 2] in XData = [ST_IDLE, ST_IDLE];
-static mut INITIAL_CHECK: [bool; 2] in XData = [false, false];
-static mut DELAY_BEGIN: [u16; 2] in XData = [0u16, 0u16];
-static mut DELAY_END: [u16; 2] in XData = [0u16, 0u16];
-static mut DELAY_NEXT: [u8; 2] in XData = [0u8, 0u8];
-static mut RESETTING: [bool; 2] in XData = [false, false];
-static mut NO_REMOTE_WAKEUP: [bool; 2] in XData = [false, false];
-static mut IS_HID: [bool; 2] in XData = [false, false];
-static mut HID_BOOT: [u8; 2] in XData = [BOOT_NOT_SUPPORTED, BOOT_NOT_SUPPORTED];
-static mut HUB_PORTS: [u8; 2] in XData = [0u8, 0u8];
-static mut HUB_ADDR: [u8; 2] in XData = [0u8, 0u8];
-static mut HID_INTF_NO: [u8; 2] in XData = [0xFFu8, 0xFFu8];
-static mut DO_NOT_RETRY: [bool; 2] in XData = [false, false];
+#[space(XData)]
+static mut HUB_ST: [u8; 2] = [ST_IDLE, ST_IDLE];
+#[space(XData)]
+static mut INITIAL_CHECK: [bool; 2] = [false, false];
+#[space(XData)]
+static mut DELAY_BEGIN: [u16; 2] = [0u16, 0u16];
+#[space(XData)]
+static mut DELAY_END: [u16; 2] = [0u16, 0u16];
+#[space(XData)]
+static mut DELAY_NEXT: [u8; 2] = [0u8, 0u8];
+#[space(XData)]
+static mut RESETTING: [bool; 2] = [false, false];
+#[space(XData)]
+static mut NO_REMOTE_WAKEUP: [bool; 2] = [false, false];
+#[space(XData)]
+static mut IS_HID: [bool; 2] = [false, false];
+#[space(XData)]
+static mut HID_BOOT: [u8; 2] = [BOOT_NOT_SUPPORTED, BOOT_NOT_SUPPORTED];
+#[space(XData)]
+static mut HUB_PORTS: [u8; 2] = [0u8, 0u8];
+#[space(XData)]
+static mut HUB_ADDR: [u8; 2] = [0u8, 0u8];
+#[space(XData)]
+static mut HID_INTF_NO: [u8; 2] = [0xFFu8, 0xFFu8];
+#[space(XData)]
+static mut DO_NOT_RETRY: [bool; 2] = [false, false];
 
-static mut CUR_SET_ADDR: u8 in Data = 0u8;
-static mut CUR_STR_LEN: u16 in XData = 2u16;
-static mut CUR_CFG_LEN: u16 in XData = 9u16;
-static mut CUR_CFG_VAL: u8 in Data = 1u8;
-static mut CUR_HID_RPT_IDX: u16 in XData = 0u16;
-static mut CUR_HID_RPT_LEN: u16 in XData = 0u16;
-static mut CUR_HUB_DESC_LEN: u16 in XData = 8u16;
-static mut CUR_PORT_IDX: u8 in Data = 1u8;
-static mut STR_INDICES: [u8; 3] in XData = [0u8, 0u8, 0u8];
+#[space(Data)]
+static mut CUR_SET_ADDR: u8 = 0u8;
+#[space(XData)]
+static mut CUR_STR_LEN: u16 = 2u16;
+#[space(XData)]
+static mut CUR_CFG_LEN: u16 = 9u16;
+#[space(Data)]
+static mut CUR_CFG_VAL: u8 = 1u8;
+#[space(XData)]
+static mut CUR_HID_RPT_IDX: u16 = 0u16;
+#[space(XData)]
+static mut CUR_HID_RPT_LEN: u16 = 0u16;
+#[space(XData)]
+static mut CUR_HUB_DESC_LEN: u16 = 8u16;
+#[space(Data)]
+static mut CUR_PORT_IDX: u8 = 1u8;
+#[space(XData)]
+static mut STR_INDICES: [u8; 3] = [0u8, 0u8, 0u8];
 
 // Pending event produced by FSM step
-static mut PENDING_EV_KIND: UsbHostEventKind in Data = UsbHostEventKind::None;
-static mut PENDING_EV_HUB: u8 in Data = 0u8;
-static mut PENDING_EV_ARG: u8 in Data = 0u8;
-static mut PENDING_EV_SIZE: u16 in XData = 0u16;
+#[space(Data)]
+static mut PENDING_EV_KIND: UsbHostEventKind = UsbHostEventKind::None;
+#[space(Data)]
+static mut PENDING_EV_HUB: u8 = 0u8;
+#[space(Data)]
+static mut PENDING_EV_ARG: u8 = 0u8;
+#[space(XData)]
+static mut PENDING_EV_SIZE: u16 = 0u16;
 
 fn emit_event(kind: UsbHostEventKind, hub: u8, arg: u8, size: u16) {
     PENDING_EV_KIND = kind;
@@ -171,16 +212,16 @@ fn lock_tx(hub: u8, target_addr: u8) -> bool {
     }
     TX_LOCK = hub;
     let low_spd: bool = if hub == 0u8 {
-        (UHUB0_CTRL & B_UH_LOW_SPEED) != 0u8
+        (io_in(UHUB0_CTRL) & B_UH_LOW_SPEED) != 0u8
     } else {
-        (UHUB1_CTRL & B_UH_LOW_SPEED) != 0u8
+        (io_in(UHUB1_CTRL) & B_UH_LOW_SPEED) != 0u8
     };
     if low_spd {
-        USB_CTRL = USB_CTRL | B_UC_LOW_SPEED;
+        io_out(USB_CTRL, io_in(USB_CTRL) | B_UC_LOW_SPEED);
     } else {
-        USB_CTRL = USB_CTRL & (B_UC_LOW_SPEED ^ 0xFFu8);
+        io_out(USB_CTRL, io_in(USB_CTRL) & (B_UC_LOW_SPEED ^ 0xFFu8));
     }
-    USB_DEV_AD = target_addr;
+    io_out(USB_DEV_AD, target_addr);
     true
 }
 
@@ -214,14 +255,14 @@ fn host_transact_cont(hub: u8, tog: u8) {
         }
         TX_BUF_OFF = TX_BUF_OFF +% n;
         TX_SIZE = TX_SIZE -% n;
-        UH_TX_LEN = (n & 0xFFu16) as u8;
+        io_out(UH_TX_LEN, (n & 0xFFu16) as u8);
     } else {
-        UH_TX_LEN = 0u8;
+        io_out(UH_TX_LEN, 0u8);
     }
-    UH_EP_PID = TX_EP_PID;
-    UH_RX_CTRL = tog;
-    UH_TX_CTRL = tog;
-    UIF_TRANSFER = false;
+    io_out(UH_EP_PID, TX_EP_PID);
+    io_out(UH_RX_CTRL, tog);
+    io_out(UH_TX_CTRL, tog);
+    io_bit_out(USB_INT_FG, UIF_TRANSFER_BIT, false);
     HUB_ST[hub as u16] = ST_TRANSACTION;
 }
 
@@ -270,9 +311,9 @@ fn start_connect(hub: u8) {
     let h: u16 = hub as u16;
     RESETTING[h] = true;
     if hub == 0u8 {
-        UHUB0_CTRL = B_UH_BUS_RESET;
+        io_out(UHUB0_CTRL, B_UH_BUS_RESET);
     } else {
-        UHUB1_CTRL = B_UH_BUS_RESET;
+        io_out(UHUB1_CTRL, B_UH_BUS_RESET);
     }
     INITIAL_CHECK[h] = true;
     HUB_ADDR[h] = 0u8;
@@ -286,19 +327,19 @@ fn step_hub(hub: u8) -> bool {
     // Check hot-unplug when not idle or resetting
     if st != ST_IDLE && !RESETTING[h] {
         let attached: bool = if hub == 0u8 {
-            (USB_HUB_ST & B_UHS_H0_ATTACH) != 0u8
+            (io_in(USB_HUB_ST) & B_UHS_H0_ATTACH) != 0u8
         } else {
-            (USB_HUB_ST & B_UHS_H1_ATTACH) != 0u8
+            (io_in(USB_HUB_ST) & B_UHS_H1_ATTACH) != 0u8
         };
         if !attached {
             if hub == 0u8 {
-                UHUB0_CTRL = 0x00u8;
+                io_out(UHUB0_CTRL, 0x00u8);
             } else {
-                UHUB1_CTRL = 0x00u8;
+                io_out(UHUB1_CTRL, 0x00u8);
             }
             HUB_ST[h] = ST_IDLE;
-            UH_EP_PID = 0u8;
-            USB_CTRL = B_UC_HOST_MODE | B_UC_INT_BUSY | B_UC_DMA_EN;
+            io_out(UH_EP_PID, 0u8);
+            io_out(USB_CTRL, B_UC_HOST_MODE | B_UC_INT_BUSY | B_UC_DMA_EN);
             unlock_tx(hub);
             emit_event(UsbHostEventKind::Disconnected, hub, 0u8, 0u16);
             return false;
@@ -308,9 +349,9 @@ fn step_hub(hub: u8) -> bool {
     match st {
         ST_IDLE => {
             let attached: bool = if hub == 0u8 {
-                (USB_HUB_ST & B_UHS_H0_ATTACH) != 0u8
+                (io_in(USB_HUB_ST) & B_UHS_H0_ATTACH) != 0u8
             } else {
-                (USB_HUB_ST & B_UHS_H1_ATTACH) != 0u8
+                (io_in(USB_HUB_ST) & B_UHS_H1_ATTACH) != 0u8
             };
             if attached {
                 delay_ms_state(hub, 1000u16, ST_CONNECT);
@@ -323,33 +364,33 @@ fn step_hub(hub: u8) -> bool {
         }
         ST_RESET => {
             if hub == 0u8 {
-                UHUB0_CTRL = UHUB0_CTRL & (B_UH_BUS_RESET ^ 0xFFu8);
+                io_out(UHUB0_CTRL, io_in(UHUB0_CTRL) & (B_UH_BUS_RESET ^ 0xFFu8));
             } else {
-                UHUB1_CTRL = UHUB1_CTRL & (B_UH_BUS_RESET ^ 0xFFu8);
+                io_out(UHUB1_CTRL, io_in(UHUB1_CTRL) & (B_UH_BUS_RESET ^ 0xFFu8));
             }
             delay_us_state(hub, 1000u16, ST_ENABLE);
             return false;
         }
         ST_ENABLE => {
             let attached: bool = if hub == 0u8 {
-                (USB_HUB_ST & B_UHS_H0_ATTACH) != 0u8
+                (io_in(USB_HUB_ST) & B_UHS_H0_ATTACH) != 0u8
             } else {
-                (USB_HUB_ST & B_UHS_H1_ATTACH) != 0u8
+                (io_in(USB_HUB_ST) & B_UHS_H1_ATTACH) != 0u8
             };
             if !attached {
                 return false;
             }
             RESETTING[h] = false;
             if hub == 0u8 {
-                if (USB_HUB_ST & B_UHS_DM_LEVEL) != 0u8 {
-                    UHUB0_CTRL = UHUB0_CTRL | B_UH_LOW_SPEED;
+                if (io_in(USB_HUB_ST) & B_UHS_DM_LEVEL) != 0u8 {
+                    io_out(UHUB0_CTRL, io_in(UHUB0_CTRL) | B_UH_LOW_SPEED);
                 }
-                UHUB0_CTRL = UHUB0_CTRL | B_UH_PORT_EN;
+                io_out(UHUB0_CTRL, io_in(UHUB0_CTRL) | B_UH_PORT_EN);
             } else {
-                if (USB_HUB_ST & B_UHS_HM_LEVEL) != 0u8 {
-                    UHUB1_CTRL = UHUB1_CTRL | B_UH_LOW_SPEED;
+                if (io_in(USB_HUB_ST) & B_UHS_HM_LEVEL) != 0u8 {
+                    io_out(UHUB1_CTRL, io_in(UHUB1_CTRL) | B_UH_LOW_SPEED);
                 }
-                UHUB1_CTRL = UHUB1_CTRL | B_UH_PORT_EN;
+                io_out(UHUB1_CTRL, io_in(UHUB1_CTRL) | B_UH_PORT_EN);
             }
             let next: u8 = if INITIAL_CHECK[h] {
                 ST_GET_DEVICE_DESC
@@ -751,13 +792,13 @@ fn step_hub(hub: u8) -> bool {
             return true;
         }
         ST_TRANSACTION => {
-            if !UIF_TRANSFER {
+            if !io_bit_in(USB_INT_FG, UIF_TRANSFER_BIT) {
                 return false;
             }
-            UH_EP_PID = 0u8;
+            io_out(UH_EP_PID, 0u8);
             let mut pid: u8 = TX_EP_PID >> 4u8;
-            let token: u8 = USB_INT_ST & MASK_UIS_HRES;
-            let rx_len: u16 = USB_RX_LEN as u16;
+            let token: u8 = io_in(USB_INT_ST) & MASK_UIS_HRES;
+            let rx_len: u16 = io_in(USB_RX_LEN) as u16;
             if pid == USB_PID_IN && token != USB_PID_NAK && token != USB_PID_STALL {
                 for i in 0u16..rx_len {
                     UH_BUF[TX_BUF_OFF +% i] = UH_RX_BUF[i];
@@ -771,7 +812,7 @@ fn step_hub(hub: u8) -> bool {
                 HUB_ST[h] = TX_RECV_STATE;
                 return true;
             }
-            if U_TOG_OK || token == USB_PID_DATA0 || token == USB_PID_DATA1 || token == 0u8 {
+            if io_bit_in(USB_INT_FG, U_TOG_OK_BIT) || token == USB_PID_DATA0 || token == USB_PID_DATA1 || token == 0u8 {
                 let ep_mp: u16 = EP_MAX_PKT[ep_slot(hub, TX_EP_PID & 0x0Fu8)];
                 if TX_SIZE != 0u16 && rx_len == ep_mp {
                     delay_us_state(hub, 250u16, ST_TRANSACTION_CONT);
@@ -844,8 +885,8 @@ fn step_hub(hub: u8) -> bool {
             return false;
         }
         ST_TRANSACTION_RETRY => {
-            UH_EP_PID = TX_EP_PID;
-            UIF_TRANSFER = false;
+            io_out(UH_EP_PID, TX_EP_PID);
+            io_bit_out(USB_INT_FG, UIF_TRANSFER_BIT, false);
             HUB_ST[h] = ST_TRANSACTION;
             return false;
         }
@@ -862,31 +903,31 @@ pub fn usb_host_init(flags: u8) {
     TX_LOCK = 0xFFu8;
     PENDING_EV_KIND = UsbHostEventKind::None;
 
-    IE_USB = false;
-    USB_CTRL = B_UC_HOST_MODE;
-    USB_DEV_AD = 0x00u8;
+    io_bit_out(IE_EX, IE_USB_BIT, false);
+    io_out(USB_CTRL, B_UC_HOST_MODE);
+    io_out(USB_DEV_AD, 0x00u8);
     UH_EP_MOD = B_UH_EP_TX_EN | B_UH_EP_RX_EN;
     UH_RX_DMA_H = UH_RX_DMA_ADDR_H;
     UH_RX_DMA_L = UH_RX_DMA_ADDR_L;
     UH_TX_DMA_H = UH_TX_DMA_ADDR_H;
     UH_TX_DMA_L = UH_TX_DMA_ADDR_L;
-    UH_RX_CTRL = 0x00u8;
-    UH_TX_CTRL = 0x00u8;
-    USB_CTRL = B_UC_HOST_MODE | B_UC_INT_BUSY | B_UC_DMA_EN;
-    UH_SETUP = B_UH_SOF_EN;
-    USB_INT_FG = 0xFFu8;
+    io_out(UH_RX_CTRL, 0x00u8);
+    io_out(UH_TX_CTRL, 0x00u8);
+    io_out(USB_CTRL, B_UC_HOST_MODE | B_UC_INT_BUSY | B_UC_DMA_EN);
+    io_out(UH_SETUP, B_UH_SOF_EN);
+    io_out(USB_INT_FG, 0xFFu8);
 
     if (flags & USE_HUB0) != 0u8 {
-        UHUB0_CTRL = 0x00u8;
+        io_out(UHUB0_CTRL, 0x00u8);
     } else {
-        UHUB0_CTRL = B_UH_RECV_DIS | B_UH_DP_PD_DIS | B_UH_DM_PD_DIS;
+        io_out(UHUB0_CTRL, B_UH_RECV_DIS | B_UH_DP_PD_DIS | B_UH_DM_PD_DIS);
     }
     if (flags & USE_HUB1) != 0u8 {
-        UHUB1_CTRL = 0x00u8;
+        io_out(UHUB1_CTRL, 0x00u8);
     } else {
-        UHUB1_CTRL = B_UH_DISABLE | B_UH_RECV_DIS | B_UH_DP_PD_DIS | B_UH_DM_PD_DIS;
+        io_out(UHUB1_CTRL, B_UH_DISABLE | B_UH_RECV_DIS | B_UH_DP_PD_DIS | B_UH_DM_PD_DIS);
     }
-    USB_INT_EN = B_UIE_TRANSFER | B_UIE_DETECT;
+    io_out(USB_INT_EN, B_UIE_TRANSFER | B_UIE_DETECT);
 
     HUB_ST[0] = ST_IDLE;
     HUB_ST[1] = ST_IDLE;
@@ -895,18 +936,18 @@ pub fn usb_host_init(flags: u8) {
 
 pub fn usb_host_reset() {
     if (UH_FLAGS & USE_HUB0) != 0u8 {
-        UHUB0_CTRL = UHUB0_CTRL | B_UH_BUS_RESET;
+        io_out(UHUB0_CTRL, io_in(UHUB0_CTRL) | B_UH_BUS_RESET);
     }
     if (UH_FLAGS & USE_HUB1) != 0u8 {
-        UHUB1_CTRL = UHUB1_CTRL | B_UH_BUS_RESET;
+        io_out(UHUB1_CTRL, io_in(UHUB1_CTRL) | B_UH_BUS_RESET);
     }
     let now: u16 = timer3_tick_msec();
     while timer3_tick_msec_between(now, now +% 200u16) {}
     if (UH_FLAGS & USE_HUB0) != 0u8 {
-        UHUB0_CTRL = UHUB0_CTRL & (B_UH_BUS_RESET ^ 0xFFu8);
+        io_out(UHUB0_CTRL, io_in(UHUB0_CTRL) & (B_UH_BUS_RESET ^ 0xFFu8));
     }
     if (UH_FLAGS & USE_HUB1) != 0u8 {
-        UHUB1_CTRL = UHUB1_CTRL & (B_UH_BUS_RESET ^ 0xFFu8);
+        io_out(UHUB1_CTRL, io_in(UHUB1_CTRL) & (B_UH_BUS_RESET ^ 0xFFu8));
     }
 }
 

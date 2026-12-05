@@ -122,13 +122,20 @@ const GATT_BAT_TBL: [u8; 28] = [
     0x00u8,
 ];
 
-static mut BH_ENCRYPTED: bool in Data = false;
-static mut BH_NOTIFY: bool in Data = false;
-static mut BH_REPORT_OFF: u16 in XData = 0u16;
-static mut BH_REPORT_LEN: u8 in Data = 0u8;
-static mut BH_CCCD_OFF: u16 in XData = 0u16;
-static mut BH_BAT_OFF: u16 in XData = 0u16;
-static mut BH_HAS_BAT: bool in Data = false;
+#[space(Data)]
+static mut BH_ENCRYPTED: bool = false;
+#[space(Data)]
+static mut BH_NOTIFY: bool = false;
+#[space(XData)]
+static mut BH_REPORT_OFF: u16 = 0u16;
+#[space(Data)]
+static mut BH_REPORT_LEN: u8 = 0u8;
+#[space(XData)]
+static mut BH_CCCD_OFF: u16 = 0u16;
+#[space(XData)]
+static mut BH_BAT_OFF: u16 = 0u16;
+#[space(Data)]
+static mut BH_HAS_BAT: bool = false;
 
 fn load_gatt_table(
     tbl: &const [u8],
@@ -143,7 +150,8 @@ fn load_gatt_table(
     report_map: &const [u8],
     rlen: u8,
 ) {
-    let mut tmp: [u8; 7] in XData = [0u8; 7];
+    #[space(XData)]
+    let mut tmp: [u8; 7] = [0u8; 7];
     let mut cur: Cursor = Cursor::new(tbl);
     loop {
         let h_lo: u8 = cur.next_u8();
@@ -261,7 +269,8 @@ pub fn ble_hid_peripheral_init(
     }
 
     // Build Advertising Data: Flags(3) + Appearance(4) + UUID16(4 or 6)
-    let mut adv: [u8; 13] in XData = [0u8; 13];
+    #[space(XData)]
+    let mut adv: [u8; 13] = [0u8; 13];
     adv[0] = 2u8;
     adv[1] = HCI_AD_FLAGS;
     adv[2] = HCI_AD_FLAG_LE_GENERAL_DISC | HCI_AD_FLAG_BR_EDR_NOT_SUPPORTED;
@@ -283,7 +292,8 @@ pub fn ble_hid_peripheral_init(
     }
 
     // Build Scan Response: Complete Local Name
-    let mut scan: [u8; 31] in XData = [0u8; 31];
+    #[space(XData)]
+    let mut scan: [u8; 31] = [0u8; 31];
     let nlen: u8 = local_name.len() as| u8 in 0..=29;
     scan[0] = 1u8 +% nlen;
     scan[1] = HCI_AD_LOCAL_NAME_COMPLETE;

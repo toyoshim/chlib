@@ -9,7 +9,8 @@ const XBOX_CONNECTED: u8 = 0u8;
 const XBOX_INITIALIZED: u8 = 1u8;
 const XBOX_STARTED: u8 = 2u8;
 
-static mut XBOX_CMD_BUF: [u8; 6] in XData = [0u8; 6];
+#[space(XData)]
+static mut XBOX_CMD_BUF: [u8; 6] = [0u8; 6];
 
 fn check_xbox_class(info: &mut HidInfo, cls: u8, sub: u8, proto: u8) -> bool {
     if cls == 0xFFu8 && sub == 0x5Du8 && proto == 0x01u8 {

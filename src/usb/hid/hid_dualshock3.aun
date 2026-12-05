@@ -13,7 +13,8 @@ const DS3_GET_RPT_F2: u8 = 3u8;
 const DS3_GET_RPT_F5: u8 = 4u8;
 const DS3_READY: u8 = 5u8;
 
-static mut DS3_EMPTY: [u8; 1] in XData = [0u8; 1];
+#[space(XData)]
+static mut DS3_EMPTY: [u8; 1] = [0u8; 1];
 
 pub fn hid_dualshock3_check_device_desc(
     info: &mut HidInfo,

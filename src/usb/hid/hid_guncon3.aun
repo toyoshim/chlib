@@ -17,8 +17,10 @@ const GC3_HUB_PORT_SET_ADDR_DONE: u8 = 7u8;
 const GC3_DEV_CONNECTED: u8 = 8u8;
 const GC3_DEV_READY: u8 = 9u8;
 
-static mut GC3_KEY: [u8; 8] in XData = [0x01u8, 0x12u8, 0x6Fu8, 0x32u8, 0x24u8, 0x60u8, 0x17u8, 0x21u8];
-static mut GC3_EMPTY: [u8; 1] in XData = [0u8; 1];
+#[space(XData)]
+static mut GC3_KEY: [u8; 8] = [0x01u8, 0x12u8, 0x6Fu8, 0x32u8, 0x24u8, 0x60u8, 0x17u8, 0x21u8];
+#[space(XData)]
+static mut GC3_EMPTY: [u8; 1] = [0u8; 1];
 
 const GC3_TABLE: [u8; 256] = [
     0x75u8, 0xC3u8, 0x10u8, 0x31u8, 0xB5u8, 0xD3u8, 0x69u8, 0x84u8, 0x89u8, 0xBAu8, 0xD6u8, 0x89u8,

@@ -54,11 +54,16 @@ const HID_RPT_DESC: [u8; 101] = [
     0x02u8, 0x91u8, 0x02u8, 0xC0u8, 0xC0u8,
 ];
 
-static mut TMP_DEV: [u8; 18] in XData = [0u8; 18];
-static mut TMP_CFG: [u8; 41] in XData = [0u8; 41];
-static mut TMP_QUAL: [u8; 10] in XData = [0u8; 10];
-static mut TMP_RPT: [u8; 101] in XData = [0u8; 101];
-static mut REPORT_BUF: [u8; 8] in XData = [0u8; 8];
+#[space(XData)]
+static mut TMP_DEV: [u8; 18] = [0u8; 18];
+#[space(XData)]
+static mut TMP_CFG: [u8; 41] = [0u8; 41];
+#[space(XData)]
+static mut TMP_QUAL: [u8; 10] = [0u8; 10];
+#[space(XData)]
+static mut TMP_RPT: [u8; 101] = [0u8; 101];
+#[space(XData)]
+static mut REPORT_BUF: [u8; 8] = [0u8; 8];
 
 fn fill_report() {
     REPORT_BUF[0] = 0u8;

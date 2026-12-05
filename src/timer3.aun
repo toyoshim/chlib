@@ -5,17 +5,18 @@
 use io::*;
 
 #[owned_by(Timer3)]
-static mut SEC_FROM_INIT: u16 in Data = 0u16;
+#[space(Data)]
+static mut SEC_FROM_INIT: u16 = 0u16;
 
-#[interrupt(Timer3, using(1))]
+#[interrupt(Timer3, using(bank1))]
 fn timer3_isr() {
     SEC_FROM_INIT = SEC_FROM_INIT +% 1u16;
-    T3_STAT = T3_STAT | B_T3_IF_END;
+    io_out(T3_STAT, io_in(T3_STAT) | B_T3_IF_END);
 }
 
 fn timer3_tick_ge(tick: u16) -> bool {
     let h: u8 = (tick >> 8u16) as u8;
-    let t: u8 = T3_COUNT_H;
+    let t: u8 = io_in(T3_COUNT_H);
     if t < h {
         return false;
     }
@@ -23,16 +24,16 @@ fn timer3_tick_ge(tick: u16) -> bool {
         return true;
     }
     let l: u8 = (tick & 0xFFu16) as u8;
-    let tl: u8 = T3_COUNT_L;
+    let tl: u8 = io_in(T3_COUNT_L);
     if tl >= l {
         return true;
     }
-    T3_COUNT_H > h
+    io_in(T3_COUNT_H) > h
 }
 
 fn timer3_tick_le(tick: u16) -> bool {
     let h: u8 = (tick >> 8u16) as u8;
-    let t: u8 = T3_COUNT_H;
+    let t: u8 = io_in(T3_COUNT_H);
     if t > h {
         return false;
     }
@@ -40,38 +41,38 @@ fn timer3_tick_le(tick: u16) -> bool {
         return true;
     }
     let l: u8 = (tick & 0xFFu16) as u8;
-    let tl: u8 = T3_COUNT_L;
+    let tl: u8 = io_in(T3_COUNT_L);
     if tl > l {
         return false;
     }
-    T3_COUNT_H <= h
+    io_in(T3_COUNT_H) <= h
 }
 
 pub fn timer3_tick_init() {
     // Setup Timer3 clock to 16kHz: Fsys(48MHz) / 3000 (0x0BB8) = 16kHz
-    T3_SETUP = T3_SETUP | B_T3_EN_CK_SE;
-    T3_CK_SE_L = 0xB8u8;
-    T3_CK_SE_H = 0x0Bu8;
+    io_out(T3_SETUP, io_in(T3_SETUP) | B_T3_EN_CK_SE);
+    io_out(T3_CK_SE_L, 0xB8u8);
+    io_out(T3_CK_SE_H, 0x0Bu8);
 
     // Setup Timer3 interrupt per 1 sec (16kHz / 0x3E80)
-    T3_SETUP = T3_SETUP & (B_T3_EN_CK_SE ^ 0xFFu8);
-    T3_END_L = 0x80u8;
-    T3_END_H = 0x3Eu8;
-    T3_CTRL = T3_CTRL | B_T3_CLR_ALL;
-    T3_CTRL = T3_CTRL & (B_T3_CLR_ALL ^ 0xFFu8);
-    T3_SETUP = T3_SETUP | B_T3_IE_END;
-    T3_CTRL = T3_CTRL | B_T3_CNT_EN;
-    T3_STAT = 0xFFu8;
-    IE_TMR3 = true;
-    EA = true;
+    io_out(T3_SETUP, io_in(T3_SETUP) & (B_T3_EN_CK_SE ^ 0xFFu8));
+    io_out(T3_END_L, 0x80u8);
+    io_out(T3_END_H, 0x3Eu8);
+    io_out(T3_CTRL, io_in(T3_CTRL) | B_T3_CLR_ALL);
+    io_out(T3_CTRL, io_in(T3_CTRL) & (B_T3_CLR_ALL ^ 0xFFu8));
+    io_out(T3_SETUP, io_in(T3_SETUP) | B_T3_IE_END);
+    io_out(T3_CTRL, io_in(T3_CTRL) | B_T3_CNT_EN);
+    io_out(T3_STAT, 0xFFu8);
+    io_bit_out(IE_EX, IE_TMR3_BIT, true);
+    io_bit_out(IE, EA_BIT, true);
 }
 
 pub fn timer3_tick_raw() -> u16 {
     let mut tick: u16 = 0u16;
     loop {
-        let h: u8 = T3_COUNT_H;
-        let l: u8 = T3_COUNT_L;
-        if h == T3_COUNT_H {
+        let h: u8 = io_in(T3_COUNT_H);
+        let l: u8 = io_in(T3_COUNT_L);
+        if h == io_in(T3_COUNT_H) {
             tick = ((h as u16) << 8u16) | (l as u16);
             break;
         }

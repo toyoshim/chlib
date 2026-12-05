@@ -160,58 +160,86 @@ const BRINGUP_OPCODES: [u16; 9] = [
 ];
 
 // GATT DB and flat value storage in XData
-static mut BLE_GATT_DB: [BleAttr; 32] in XData = [BleAttr {
+#[space(XData)]
+static mut BLE_GATT_DB: [BleAttr; 32] = [BleAttr {
     handle: 0u16,
     type_uuid: 0u16,
     val_off: 0u16,
     val_len: 0u8,
     flags: 0u8,
 }; 32];
-static mut BLE_GATT_COUNT: u8 in Data = 0u8;
-static mut BLE_GATT_STORE: [u8; 384] in XData = [0u8; 384];
-static mut BLE_GATT_STORE_USED: u16 in XData = 0u16;
+#[space(Data)]
+static mut BLE_GATT_COUNT: u8 = 0u8;
+#[space(XData)]
+static mut BLE_GATT_STORE: [u8; 384] = [0u8; 384];
+#[space(XData)]
+static mut BLE_GATT_STORE_USED: u16 = 0u16;
 
 // Advertising & scan response buffers
-static mut BLE_ADV_DATA: [u8; 31] in XData = [0u8; 31];
-static mut BLE_ADV_LEN: u8 in Data = 0u8;
-static mut BLE_SCAN_RSP: [u8; 31] in XData = [0u8; 31];
-static mut BLE_SCAN_RSP_LEN: u8 in Data = 0u8;
-static mut BLE_ADV_INTERVAL: u16 in XData = ADV_INTERVAL_DEFAULT;
-static mut BLE_PASSKEY: u32 in XData = 0u32;
+#[space(XData)]
+static mut BLE_ADV_DATA: [u8; 31] = [0u8; 31];
+#[space(Data)]
+static mut BLE_ADV_LEN: u8 = 0u8;
+#[space(XData)]
+static mut BLE_SCAN_RSP: [u8; 31] = [0u8; 31];
+#[space(Data)]
+static mut BLE_SCAN_RSP_LEN: u8 = 0u8;
+#[space(XData)]
+static mut BLE_ADV_INTERVAL: u16 = ADV_INTERVAL_DEFAULT;
+#[space(XData)]
+static mut BLE_PASSKEY: u32 = 0u32;
 
 // Link & HCI/ACL TX state
-static mut BLE_TX: BleTransport in Data;
-static mut BLE_CAND_VID: [u16; 2] in XData = [0u16, 0u16];
-static mut BLE_BRINGUP: u8 in Data = BR_IDLE;
-static mut BLE_OWN_ADDR: [u8; 6] in XData = [0u8; 6];
-static mut BLE_CONN_HANDLE: u16 in XData = 0u16;
+#[space(Data)]
+static mut BLE_TX: BleTransport;
+#[space(XData)]
+static mut BLE_CAND_VID: [u16; 2] = [0u16, 0u16];
+#[space(Data)]
+static mut BLE_BRINGUP: u8 = BR_IDLE;
+#[space(XData)]
+static mut BLE_OWN_ADDR: [u8; 6] = [0u8; 6];
+#[space(XData)]
+static mut BLE_CONN_HANDLE: u16 = 0u16;
 #[bits]
 struct BleFlags {
     encrypted: bool,
     smp_p3_pending: bool,
 }
 
-static mut BLE_FLAGS: BleFlags in Data = BleFlags { .. };
-static mut BLE_MTU: u8 in Data = ATT_MTU_DEFAULT;
+#[space(Data)]
+static mut BLE_FLAGS: BleFlags = BleFlags { .. };
+#[space(Data)]
+static mut BLE_MTU: u8 = ATT_MTU_DEFAULT;
 
-static mut BLE_HCI_TX_BUF: [u8; 36] in XData = [0u8; 36];
-static mut BLE_ACL_TX_BUF: [u8; 31] in XData = [0u8; 31];
-static mut BLE_PDU_SCRATCH: [u8; 23] in XData = [0u8; 23];
+#[space(XData)]
+static mut BLE_HCI_TX_BUF: [u8; 36] = [0u8; 36];
+#[space(XData)]
+static mut BLE_ACL_TX_BUF: [u8; 31] = [0u8; 31];
+#[space(XData)]
+static mut BLE_PDU_SCRATCH: [u8; 23] = [0u8; 23];
 
 // SMP session
-static mut BLE_SMP: SmpSession in XData = SmpSession {
+#[space(XData)]
+static mut BLE_SMP: SmpSession = SmpSession {
     jw_mode: true,
     ..
 };
 
 // Pending event queue (4 slots) delivered to upper layer
-static mut BLE_EV_Q_KIND: [BleEventKind; 4] in XData = [BleEventKind::None; 4];
-static mut BLE_EV_Q_FLAG: [bool; 4] in XData = [false; 4];
-static mut BLE_EV_Q_HANDLE: [u16; 4] in XData = [0u16; 4];
-static mut BLE_EV_Q_VOFF: [u16; 4] in XData = [0u16; 4];
-static mut BLE_EV_Q_VLEN: [u8; 4] in XData = [0u8; 4];
-static mut BLE_EV_Q_HEAD: u8 in Data = 0u8;
-static mut BLE_EV_Q_TAIL: u8 in Data = 0u8;
+#[space(XData)]
+static mut BLE_EV_Q_KIND: [BleEventKind; 4] = [BleEventKind::None; 4];
+#[space(XData)]
+static mut BLE_EV_Q_FLAG: [bool; 4] = [false; 4];
+#[space(XData)]
+static mut BLE_EV_Q_HANDLE: [u16; 4] = [0u16; 4];
+#[space(XData)]
+static mut BLE_EV_Q_VOFF: [u16; 4] = [0u16; 4];
+#[space(XData)]
+static mut BLE_EV_Q_VLEN: [u8; 4] = [0u8; 4];
+#[space(Data)]
+static mut BLE_EV_Q_HEAD: u8 = 0u8;
+#[space(Data)]
+static mut BLE_EV_Q_TAIL: u8 = 0u8;
 
 fn emit_ble_ev(kind: BleEventKind, flag: bool, handle: u16, voff: u16, vlen: u8) {
     let next: u8 = (BLE_EV_Q_TAIL +% 1u8) & 3u8;
@@ -475,7 +503,8 @@ fn handle_hci_event(size: u8) {
                 return;
             }
             let handle: u16 = (UH_BUF[3] as u16) | ((UH_BUF[4] as u16) << 8u16);
-            let mut ltk_tmp: [u8; 16] in XData = [0u8; 16];
+            #[space(XData)]
+            let mut ltk_tmp: [u8; 16] = [0u8; 16];
             let mut have_ltk: bool = false;
             if UH_BUF[13] == 0u8 && UH_BUF[14] == 0u8 {
                 let mut zero_rand: bool = true;

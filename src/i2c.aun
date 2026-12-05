@@ -39,34 +39,48 @@ const ACK_NOT_READY: u8 = 0x00u8;
 
 // Host mode state shared between Timer0 ISR and main thread.
 #[owned_by(Timer0)]
-static mut HOST_STATE: u8 in Data = 0u8;
+#[space(Data)]
+static mut HOST_STATE: u8 = 0u8;
 #[owned_by(Timer0)]
-static mut HOST_DATA: u8 in Data = 0u8;
+#[space(Data)]
+static mut HOST_DATA: u8 = 0u8;
 #[owned_by(Timer0)]
-static mut HOST_ACK: u8 in Data = ACK_NOT_READY;
+#[space(Data)]
+static mut HOST_ACK: u8 = ACK_NOT_READY;
 
 // Device mode state shared between GPIO ISR and main thread.
 #[owned_by(Gpio)]
-static mut DEV_TARGET_ADDR: u8 in Data = 0u8;
+#[space(Data)]
+static mut DEV_TARGET_ADDR: u8 = 0u8;
 #[owned_by(Gpio)]
-static mut DEV_READ_BUF: [u8; 16] in XData = [0xFFu8; 16];
+#[space(XData)]
+static mut DEV_READ_BUF: [u8; 16] = [0xFFu8; 16];
 #[owned_by(Gpio)]
-static mut DEV_READ_LEN: u8 in Data = 1u8;
+#[space(Data)]
+static mut DEV_READ_LEN: u8 = 1u8;
 #[owned_by(Gpio)]
-static mut DEV_ALLOW_READ: bool in Data = true;
+#[space(Data)]
+static mut DEV_ALLOW_READ: bool = true;
 #[owned_by(Gpio)]
-static mut DEV_ALLOW_WRITE: bool in Data = true;
+#[space(Data)]
+static mut DEV_ALLOW_WRITE: bool = true;
 #[owned_by(Gpio)]
-static mut DEV_WRITE_ACK: bool in Data = true;
+#[space(Data)]
+static mut DEV_WRITE_ACK: bool = true;
 #[owned_by(Gpio)]
-static mut DEV_EXCLUSIVE_RAW: u16 in Data = 0u16;
+#[space(Data)]
+static mut DEV_EXCLUSIVE_RAW: u16 = 0u16;
 #[owned_by(Gpio)]
-static mut DEV_LAST_ACCESS: u16 in Data = 0u16;
+#[space(Data)]
+static mut DEV_LAST_ACCESS: u16 = 0u16;
 
 // Main-thread configuration state.
-static mut I2C_MODE_CUR: u8 in Data = 0u8;
-static mut I2C_BASE_IE: u8 in Data = 0u8;
-static mut I2C_USER_IE: u8 in Data = 0u8;
+#[space(Data)]
+static mut I2C_MODE_CUR: u8 = 0u8;
+#[space(Data)]
+static mut I2C_BASE_IE: u8 = 0u8;
+#[space(Data)]
+static mut I2C_USER_IE: u8 = 0u8;
 
 // Lock-free event queue from GPIO ISR to main thread.
 static mut I2C_DEV_EVENTS: Queue<u16, 16>;
@@ -74,25 +88,25 @@ static mut I2C_DEV_EVENTS: Queue<u16, 16>;
 #[reentrant]
 #[inline(always)]
 fn sda_dir_out() {
-    P1_DIR = P1_DIR | SDA_MASK;
+    io_out(P1_DIR, io_in(P1_DIR) | SDA_MASK);
 }
 
 #[reentrant]
 #[inline(always)]
 fn sda_dir_in() {
-    P1_DIR = P1_DIR & (SDA_MASK ^ 0xFFu8);
+    io_out(P1_DIR, io_in(P1_DIR) & (SDA_MASK ^ 0xFFu8));
 }
 
 #[reentrant]
 #[inline(always)]
 fn scl_dir_out() {
-    P0_DIR = P0_DIR | SCL_MASK;
+    io_out(P0_DIR, io_in(P0_DIR) | SCL_MASK);
 }
 
 #[reentrant]
 #[inline(always)]
 fn scl_dir_in() {
-    P0_DIR = P0_DIR & (SCL_MASK ^ 0xFFu8);
+    io_out(P0_DIR, io_in(P0_DIR) & (SCL_MASK ^ 0xFFu8));
 }
 
 #[inline(always)]
@@ -102,10 +116,10 @@ fn encode_event(kind: u8, payload: u8) -> u16 {
 
 fn wait_posedge() -> bool {
     let mut count: u8 = 0u8;
-    while P0_1 && count != 0xFFu8 {
+    while io_bit_in(P0, P0_1_BIT) && count != 0xFFu8 {
         count = count +% 1u8;
     }
-    while !P0_1 && count != 0xFFu8 {
+    while !io_bit_in(P0, P0_1_BIT) && count != 0xFFu8 {
         count = count +% 1u8;
     }
     count != 0xFFu8
@@ -113,27 +127,27 @@ fn wait_posedge() -> bool {
 
 fn wait_negedge() -> bool {
     let mut count: u8 = 0u8;
-    while !P0_1 && count != 0xFFu8 {
+    while !io_bit_in(P0, P0_1_BIT) && count != 0xFFu8 {
         count = count +% 1u8;
     }
-    while P0_1 && count != 0xFFu8 {
+    while io_bit_in(P0, P0_1_BIT) && count != 0xFFu8 {
         count = count +% 1u8;
     }
     count != 0xFFu8
 }
 
-#[interrupt(Gpio, using(3))]
+#[interrupt(Gpio, using(bank3))]
 fn i2c_int_gpio() {
-    if P1_0 {
+    if io_bit_in(P1, P1_0_BIT) {
         if DEV_EXCLUSIVE_RAW == 0u16 {
             let _qu: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_USER_GPIO, 0u8));
         } else {
-            let mut th: u8 = T3_COUNT_H;
-            let mut tl: u8 = T3_COUNT_L;
-            let th2: u8 = T3_COUNT_H;
+            let mut th: u8 = io_in(T3_COUNT_H);
+            let mut tl: u8 = io_in(T3_COUNT_L);
+            let th2: u8 = io_in(T3_COUNT_H);
             if th != th2 {
                 th = th2;
-                tl = T3_COUNT_L;
+                tl = io_in(T3_COUNT_L);
             }
             let now: u16 = ((th as u16) << 8u16) | (tl as u16);
             let end: u16 = DEV_LAST_ACCESS +% DEV_EXCLUSIVE_RAW;
@@ -155,14 +169,14 @@ fn i2c_int_gpio() {
         if !wait_posedge() {
             return;
         }
-        if P1_0 {
+        if io_bit_in(P1, P1_0_BIT) {
             addr = addr | 1u8;
         }
     }
     if !wait_posedge() {
         return;
     }
-    let is_read: bool = P1_0;
+    let is_read: bool = io_bit_in(P1, P1_0_BIT);
     if !wait_negedge() {
         return;
     }
@@ -192,14 +206,14 @@ fn i2c_int_gpio() {
     }
     if ready {
         // Drive ACK (Low)
-        P1_0 = false;
+        io_bit_out(P1, P1_0_BIT, false);
         sda_dir_out();
-        let mut th: u8 = T3_COUNT_H;
-        let mut tl: u8 = T3_COUNT_L;
-        let th2: u8 = T3_COUNT_H;
+        let mut th: u8 = io_in(T3_COUNT_H);
+        let mut tl: u8 = io_in(T3_COUNT_L);
+        let th2: u8 = io_in(T3_COUNT_H);
         if th != th2 {
             th = th2;
-            tl = T3_COUNT_L;
+            tl = io_in(T3_COUNT_L);
         }
         DEV_LAST_ACCESS = ((th as u16) << 8u16) | (tl as u16);
     }
@@ -220,7 +234,7 @@ fn i2c_int_gpio() {
                 sda_dir_out();
             }
             for b in 0u8..8u8 {
-                P1_0 = (data & 0x80u8) != 0u8;
+                io_bit_out(P1, P1_0_BIT, (data & 0x80u8) != 0u8);
                 data = data << 1u8;
                 if !wait_negedge() {
                     return;
@@ -230,7 +244,7 @@ fn i2c_int_gpio() {
             if !wait_posedge() {
                 return;
             }
-            if P1_0 {
+            if io_bit_in(P1, P1_0_BIT) {
                 // Master NACK -> end of transfer
                 if ready {
                     let _qe: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_END, 0u8));
@@ -238,7 +252,7 @@ fn i2c_int_gpio() {
                 if !wait_posedge() {
                     return;
                 }
-                while !P1_0 {}
+                while !io_bit_in(P1, P1_0_BIT) {}
                 return;
             } else {
                 // Master ACK -> prepare next byte
@@ -256,7 +270,7 @@ fn i2c_int_gpio() {
                         data = 0xFFu8;
                     }
                     let _qr: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_READ, data));
-                    P1_0 = (data & 0x80u8) != 0u8;
+                    io_bit_out(P1, P1_0_BIT, (data & 0x80u8) != 0u8);
                     sda_dir_out();
                     scl_dir_in();
                 }
@@ -266,13 +280,13 @@ fn i2c_int_gpio() {
             if !wait_posedge() {
                 return;
             }
-            let sda_first: bool = P1_0;
+            let sda_first: bool = io_bit_in(P1, P1_0_BIT);
             data = 0u8;
             if sda_first {
                 data = 1u8;
             } else {
-                while P0_1 {
-                    if P1_0 {
+                while io_bit_in(P0, P0_1_BIT) {
+                    if io_bit_in(P1, P1_0_BIT) {
                         if ready {
                             let _qe: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_END, 0u8));
                         }
@@ -285,7 +299,7 @@ fn i2c_int_gpio() {
                 if !wait_posedge() {
                     return;
                 }
-                if P1_0 {
+                if io_bit_in(P1, P1_0_BIT) {
                     data = data | 1u8;
                 }
             }
@@ -296,7 +310,7 @@ fn i2c_int_gpio() {
                 scl_dir_out();
                 let _qw: bool = I2C_DEV_EVENTS.push(encode_event(I2C_EV_WRITE, data));
                 // ACK (Low) or NACK (High)
-                P1_0 = !DEV_WRITE_ACK;
+                io_bit_out(P1, P1_0_BIT, !DEV_WRITE_ACK);
                 sda_dir_out();
                 scl_dir_in();
                 if !wait_negedge() {
@@ -312,7 +326,7 @@ fn i2c_int_gpio() {
     }
 }
 
-#[interrupt(Timer0, using(2))]
+#[interrupt(Timer0, using(bank2))]
 fn i2c_int_tmr0() {
     let phase: u8 = HOST_STATE & 0x0Fu8;
     match phase {
@@ -340,12 +354,12 @@ fn i2c_int_tmr0() {
         }
         4u8 => {
             // DATA n: clock stretch check
-            if !P0_1 {
+            if !io_bit_in(P0, P0_1_BIT) {
                 return;
             }
             if (HOST_STATE & 0x80u8) != 0u8 {
                 HOST_DATA = HOST_DATA << 1u8;
-                if P1_0 {
+                if io_bit_in(P1, P1_0_BIT) {
                     HOST_DATA = HOST_DATA | 1u8;
                 }
             }
@@ -370,11 +384,11 @@ fn i2c_int_tmr0() {
         }
         8u8 => {
             // ACK: clock stretch check
-            if !P0_1 {
+            if !io_bit_in(P0, P0_1_BIT) {
                 return;
             }
             if (HOST_STATE & 0x80u8) == 0u8 {
-                HOST_ACK = if P1_0 { ACK_NACK } else { 0u8 };
+                HOST_ACK = if io_bit_in(P1, P1_0_BIT) { ACK_NACK } else { 0u8 };
             }
         }
         9u8 => {
@@ -394,7 +408,7 @@ fn i2c_int_tmr0() {
         }
         12u8 => {
             // STOP: wait clock stretch then SDA High
-            if !P0_1 {
+            if !io_bit_in(P0, P0_1_BIT) {
                 return;
             }
             sda_dir_in();
@@ -428,30 +442,30 @@ pub fn i2c_update_interrupt(new_ie: u8) {
 pub fn i2c_set_mode(mode: I2cMode) -> bool {
     I2C_MODE_CUR = mode as u8;
     if mode == I2cMode::Device {
-        ET0 = false;
-        P0_1 = false;
+        io_bit_out(IE, ET0_BIT, false);
+        io_bit_out(P0, P0_1_BIT, false);
         let now: u16 = timer3_tick_raw();
         critical {
             DEV_LAST_ACCESS = now;
         }
     } else {
-        P1_0 = false;
-        P0_1 = false;
+        io_bit_out(P1, P1_0_BIT, false);
+        io_bit_out(P0, P0_1_BIT, false);
         critical {
             HOST_STATE = 0u8;
         }
         // Timer0 mode 2, 8-bit auto-reload
         // 100kHz x4 = 48MHz / (256 - TH0:136)
-        TMOD = (TMOD | B_T0_M1) & (B_T0_M0 ^ 0xFFu8);
-        T2MOD = T2MOD | B_T0_CLK;
-        TL0 = 0u8;
-        TH0 = 136u8;
-        ET0 = true;
+        io_out(TMOD, (io_in(TMOD) | B_T0_M1) & (B_T0_M0 ^ 0xFFu8));
+        io_out(T2MOD, io_in(T2MOD) | B_T0_CLK);
+        io_out(TL0, 0u8);
+        io_out(TH0, 136u8);
+        io_bit_out(IE, ET0_BIT, true);
     }
     sda_dir_in();
-    P1_PU = P1_PU | SDA_MASK;
+    io_out(P1_PU, io_in(P1_PU) | SDA_MASK);
     scl_dir_in();
-    P0_PU = P0_PU | SCL_MASK;
+    io_out(P0_PU, io_in(P0_PU) | SCL_MASK);
 
     i2c_update_interrupt(I2C_USER_IE);
     true
@@ -461,9 +475,9 @@ fn i2c_init_common(sda: I2cSda, mode: I2cMode, user_ie: u8) -> bool {
     I2C_BASE_IE = B_IE_IO_EDGE;
     I2C_USER_IE = user_ie;
 
-    if sda == I2cSda::P0_2 && (PIN_FUNC & B_UART0_PIN_X) != 0u8 {
+    if sda == I2cSda::P0_2 && (io_in(PIN_FUNC) & B_UART0_PIN_X) != 0u8 {
         I2C_BASE_IE = I2C_BASE_IE | B_IE_RXD0_LO;
-        REN = false;
+        io_bit_out(SCON, REN_BIT, false);
     } else {
         return false;
     }
@@ -554,9 +568,9 @@ pub fn i2c_write(data: u8) -> bool {
         HOST_STATE = 0u8;
         HOST_ACK = ACK_NOT_READY;
     }
-    TR0 = true;
+    io_bit_out(TCON, TR0_BIT, true);
     let ack: u8 = wait_host_ack_ready();
-    TR0 = false;
+    io_bit_out(TCON, TR0_BIT, false);
     (ack & ACK_NACK) == 0u8
 }
 
@@ -570,9 +584,9 @@ pub fn i2c_begin(address: u8, dir: I2cDir) -> bool {
             HOST_STATE = 14u8;
             HOST_ACK = ACK_NOT_READY;
         }
-        TR0 = true;
+        io_bit_out(TCON, TR0_BIT, true);
         let _ack: u8 = wait_host_ack_ready();
-        TR0 = false;
+        io_bit_out(TCON, TR0_BIT, false);
     }
     i2c_write((address << 1u8) | (dir as u8))
 }
@@ -583,9 +597,9 @@ pub fn i2c_read() -> u8 {
         HOST_STATE = 0x82u8;
         HOST_ACK = ACK_NOT_READY;
     }
-    TR0 = true;
+    io_bit_out(TCON, TR0_BIT, true);
     let _ack: u8 = wait_host_ack_ready();
-    TR0 = false;
+    io_bit_out(TCON, TR0_BIT, false);
     critical {
         HOST_DATA
     }
@@ -595,7 +609,7 @@ pub fn i2c_end() {
     critical {
         HOST_STATE = 11u8;
     }
-    TR0 = true;
+    io_bit_out(TCON, TR0_BIT, true);
     loop {
         let st: u8 = critical {
             HOST_STATE
@@ -604,7 +618,7 @@ pub fn i2c_end() {
             break;
         }
     }
-    TR0 = false;
+    io_bit_out(TCON, TR0_BIT, false);
     critical {
         HOST_STATE = 0u8;
     }

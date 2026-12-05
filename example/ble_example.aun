@@ -49,10 +49,14 @@ const HID_REPORT_MAP: [u8; 63] = [
     0xC0u8,         // end collection
 ];
 
-static mut REPORT_PRESS_A: [u8; 8] in XData = [0u8, 0u8, HID_KEYCODE_A, 0u8, 0u8, 0u8, 0u8, 0u8];
-static mut REPORT_RELEASE: [u8; 8] in XData = [0u8; 8];
-static mut KEY_DOWN: bool in Data = false;
-static mut LAST_RELEASE_SEC: u16 in Data = 0u16;
+#[space(XData)]
+static mut REPORT_PRESS_A: [u8; 8] = [0u8, 0u8, HID_KEYCODE_A, 0u8, 0u8, 0u8, 0u8, 0u8];
+#[space(XData)]
+static mut REPORT_RELEASE: [u8; 8] = [0u8; 8];
+#[space(Data)]
+static mut KEY_DOWN: bool = false;
+#[space(Data)]
+static mut LAST_RELEASE_SEC: u16 = 0u16;
 
 pub fn main() {
     ch559_initialize();

@@ -26,7 +26,8 @@ pub struct HidEvent {
     size: u16,
 }
 
-pub static mut HID_INFO_0: HidInfo in XData = HidInfo {
+#[space(XData)]
+pub static mut HID_INFO_0: HidInfo = HidInfo {
     report_desc_size: 0u16,
     report_size: 0u16,
     axis: [0xFFFFu16; 6],
@@ -42,7 +43,8 @@ pub static mut HID_INFO_0: HidInfo in XData = HidInfo {
     hid_state: HID_STATE_DISCONNECTED,
 };
 
-pub static mut HID_INFO_1: HidInfo in XData = HidInfo {
+#[space(XData)]
+pub static mut HID_INFO_1: HidInfo = HidInfo {
     report_desc_size: 0u16,
     report_size: 0u16,
     axis: [0xFFFFu16; 6],
@@ -58,7 +60,8 @@ pub static mut HID_INFO_1: HidInfo in XData = HidInfo {
     hid_state: HID_STATE_DISCONNECTED,
 };
 
-static mut USB_INFO_0: UsbInfo in XData = UsbInfo {
+#[space(XData)]
+static mut USB_INFO_0: UsbInfo = UsbInfo {
     dev_class: 0u8,
     subclass: 0u8,
     protocol: 0u8,
@@ -77,7 +80,8 @@ static mut USB_INFO_0: UsbInfo in XData = UsbInfo {
     get_report_length: 0u8,
 };
 
-static mut USB_INFO_1: UsbInfo in XData = UsbInfo {
+#[space(XData)]
+static mut USB_INFO_1: UsbInfo = UsbInfo {
     dev_class: 0u8,
     subclass: 0u8,
     protocol: 0u8,
@@ -96,9 +100,12 @@ static mut USB_INFO_1: UsbInfo in XData = UsbInfo {
     get_report_length: 0u8,
 };
 
-static mut HID_NEXT_HUB: u8 in Data = 0u8;
-static mut HID_USAGES: [u32; 12] in XData = [0u32; 12];
-static mut HID_EMPTY: [u8; 1] in XData = [0u8; 1];
+#[space(Data)]
+static mut HID_NEXT_HUB: u8 = 0u8;
+#[space(XData)]
+static mut HID_USAGES: [u32; 12] = [0u32; 12];
+#[space(XData)]
+static mut HID_EMPTY: [u8; 1] = [0u8; 1];
 
 fn clear_usages() {
     for i in 0u16..12u16 {

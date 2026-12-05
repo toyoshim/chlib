@@ -605,8 +605,10 @@ use ch559::*;
 use flash::*;
 use serial::*;
 
-static mut WR_BUF: [u8; 4] in XData = [0x11u8, 0x22u8, 0x33u8, 0x44u8];
-static mut RD_BUF: [u8; 4] in XData = [0u8; 4];
+#[space(XData)]
+static mut WR_BUF: [u8; 4] = [0x11u8, 0x22u8, 0x33u8, 0x44u8];
+#[space(XData)]
+static mut RD_BUF: [u8; 4] = [0u8; 4];
 
 pub fn main() {
     ch559_initialize();
@@ -1120,8 +1122,10 @@ const SAMPLE_RPT_DESC: [u8; 101] = [
     0x02u8, 0x91u8, 0x02u8, 0xC0u8, 0xC0u8,
 ];
 
-static mut RPT_TMP: [u8; 101] in XData = [0u8; 101];
-static mut GC3_PKT: [u8; 15] in XData = [
+#[space(XData)]
+static mut RPT_TMP: [u8; 101] = [0u8; 101];
+#[space(XData)]
+static mut GC3_PKT: [u8; 15] = [
     0x10u8, 0x20u8, 0x30u8, 0x40u8, 0x50u8, 0x60u8, 0x70u8, 0x80u8,
     0x90u8, 0xA0u8, 0xB0u8, 0xC0u8, 0xD0u8, 0xE0u8, 0x55u8,
 ];
@@ -1229,9 +1233,12 @@ use l2cap::*;
 use serial::*;
 use smp::*;
 
-static mut BUF_A: [u8; 64] in XData = [0u8; 64];
-static mut BUF_B: [u8; 64] in XData = [0u8; 64];
-static mut ATT_STORE: [u8; 32] in XData = [
+#[space(XData)]
+static mut BUF_A: [u8; 64] = [0u8; 64];
+#[space(XData)]
+static mut BUF_B: [u8; 64] = [0u8; 64];
+#[space(XData)]
+static mut ATT_STORE: [u8; 32] = [
     0x00u8, 0x18u8, // Primary service 0x1800
     0x12u8, 0x34u8, // Read-only value
     0x00u8, 0x00u8, // Encrypted writable value
@@ -1239,12 +1246,14 @@ static mut ATT_STORE: [u8; 32] in XData = [
     0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
     0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
 ];
-static mut ATT_DB: [BleAttr; 3] in XData = [
+#[space(XData)]
+static mut ATT_DB: [BleAttr; 3] = [
     BleAttr { handle: 1u16, type_uuid: 0x2800u16, val_off: 0u16, val_len: 2u8, flags: 0u8 },
     BleAttr { handle: 2u16, type_uuid: 0x2A00u16, val_off: 2u16, val_len: 2u8, flags: 0u8 },
     BleAttr { handle: 3u16, type_uuid: 0x2A4Du16, val_off: 4u16, val_len: 2u8, flags: 0x03u8 },
 ];
-static mut SMP_SESS: SmpSession in XData = SmpSession {
+#[space(XData)]
+static mut SMP_SESS: SmpSession = SmpSession {
     jw_mode: true,
     ..
 };

@@ -6,34 +6,34 @@ use io::*;
 
 pub fn pwm1_init() {
     // Use P4.3
-    PIN_FUNC = PIN_FUNC | B_PWM1_PIN_X;
-    P4_DIR = P4_DIR | 0x08u8;   // Set P4.3 output
-    P4_OUT = P4_OUT & 0xF7u8;   // Set P4.3 low
-    P4_PU = P4_PU & 0xF7u8;     // Disable P4.3 pull-up
+    io_out(PIN_FUNC, io_in(PIN_FUNC) | B_PWM1_PIN_X);
+    io_out(P4_DIR, io_in(P4_DIR) | 0x08u8);   // Set P4.3 output
+    io_out(P4_OUT, io_in(P4_OUT) & 0xF7u8);   // Set P4.3 low
+    io_out(P4_PU, io_in(P4_PU) & 0xF7u8);     // Disable P4.3 pull-up
 
     // Clock divisor: Fsys(48MHz) / 1
-    PWM_CK_SE = 1u8;
+    io_out(PWM_CK_SE, 1u8);
 
     // Clear FIFO and count
-    PWM_CTRL = PWM_CTRL & (B_PWM_CLR_ALL ^ 0xFFu8);
+    io_out(PWM_CTRL, io_in(PWM_CTRL) & (B_PWM_CLR_ALL ^ 0xFFu8));
 
     // Enable output
-    PWM_CTRL = PWM_CTRL | B_PWM_OUT_EN;
+    io_out(PWM_CTRL, io_in(PWM_CTRL) | B_PWM_OUT_EN);
 
     // Default: cycle = 2t, duty = 1:1
-    PWM_CYCLE = 2u8;
-    PWM_DATA = 1u8;
+    io_out(PWM_CYCLE, 2u8);
+    io_out(PWM_DATA, 1u8);
 }
 
 pub fn pwm1_duty(data: u8, cycle: u8) {
-    PWM_CYCLE = cycle;
-    PWM_DATA = data;
+    io_out(PWM_CYCLE, cycle);
+    io_out(PWM_DATA, data);
 }
 
 pub fn pwm1_enable(enable: bool) {
     if enable {
-        PWM_CTRL = PWM_CTRL | B_PWM_OUT_EN;
+        io_out(PWM_CTRL, io_in(PWM_CTRL) | B_PWM_OUT_EN);
     } else {
-        PWM_CTRL = PWM_CTRL & (B_PWM_OUT_EN ^ 0xFFu8);
+        io_out(PWM_CTRL, io_in(PWM_CTRL) & (B_PWM_OUT_EN ^ 0xFFu8));
     }
 }

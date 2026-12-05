@@ -9,7 +9,8 @@ const FLASH_SIZE: u16 = 0x0400u16;
 const DATA_FLASH_BASE: u16 = 0xF000u16;
 const CODE_FLASH_BASE: u16 = 0xEC00u16;
 
-static mut FLASH_MAGIC: u32 in Data = 0u32;
+#[space(Data)]
+static mut FLASH_MAGIC: u32 = 0u32;
 
 extern "asm" {
     fn chlib_flash_read_code_u8(addr: u16 in dptr) -> u8 in a;
@@ -39,33 +40,33 @@ fn read_code_u32(addr: u16) -> u32 {
 
 fn flash_enter() {
     enter_safe_mode();
-    GLOBAL_CFG = GLOBAL_CFG | (B_DATA_WE | B_CODE_WE);
+    io_out(GLOBAL_CFG, io_in(GLOBAL_CFG) | (B_DATA_WE | B_CODE_WE));
     leave_safe_mode();
 }
 
 fn flash_leave() {
     enter_safe_mode();
-    GLOBAL_CFG = GLOBAL_CFG & ((B_DATA_WE | B_CODE_WE) ^ 0xFFu8);
+    io_out(GLOBAL_CFG, io_in(GLOBAL_CFG) & ((B_DATA_WE | B_CODE_WE) ^ 0xFFu8));
     leave_safe_mode();
 }
 
 fn flash_erase(addr: u16) -> bool {
     flash_enter();
-    ROM_ADDR_H = (addr >> 8u16) as u8;
-    ROM_ADDR_L = (addr & 0xFFu16) as u8;
-    ROM_CTRL = ROM_CMD_ERASE;
-    let result: bool = ROM_STATUS == ROM_STATUS_OK;
+    io_out(ROM_ADDR_H, (addr >> 8u16) as u8);
+    io_out(ROM_ADDR_L, (addr & 0xFFu16) as u8);
+    io_out(ROM_CTRL, ROM_CMD_ERASE);
+    let result: bool = io_in(ROM_STATUS) == ROM_STATUS_OK;
     flash_leave();
     result
 }
 
 fn flash_prog_word(addr: u16, lo: u8, hi: u8) -> bool {
-    ROM_ADDR_H = (addr >> 8u16) as u8;
-    ROM_ADDR_L = (addr & 0xFFu16) as u8;
-    ROM_DATA_L = lo;
-    ROM_DATA_H = hi;
-    ROM_CTRL = ROM_CMD_PROG;
-    ROM_STATUS == ROM_STATUS_OK
+    io_out(ROM_ADDR_H, (addr >> 8u16) as u8);
+    io_out(ROM_ADDR_L, (addr & 0xFFu16) as u8);
+    io_out(ROM_DATA_L, lo);
+    io_out(ROM_DATA_H, hi);
+    io_out(ROM_CTRL, ROM_CMD_PROG);
+    io_in(ROM_STATUS) == ROM_STATUS_OK
 }
 
 fn flash_restore() -> bool {

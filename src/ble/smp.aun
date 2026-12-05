@@ -73,12 +73,18 @@ pub struct SmpBondInfo {
     rand: [u8; 8],
 }
 
-static mut TK_ROUND_KEYS: [u8; 176] in XData = [0u8; 176];
-static mut TK_KEYS_READY: bool in Data = false;
-static mut RANDOM_COUNTER: u8 in Data = 0u8;
-static mut SMP_TMP_TK: [u8; 16] in XData = [0u8; 16];
-static mut SMP_TMP_BLK: [u8; 16] in XData = [0u8; 16];
-static mut SMP_TMP_OUT: [u8; 16] in XData = [0u8; 16];
+#[space(XData)]
+static mut TK_ROUND_KEYS: [u8; 176] = [0u8; 176];
+#[space(Data)]
+static mut TK_KEYS_READY: bool = false;
+#[space(Data)]
+static mut RANDOM_COUNTER: u8 = 0u8;
+#[space(XData)]
+static mut SMP_TMP_TK: [u8; 16] = [0u8; 16];
+#[space(XData)]
+static mut SMP_TMP_BLK: [u8; 16] = [0u8; 16];
+#[space(XData)]
+static mut SMP_TMP_OUT: [u8; 16] = [0u8; 16];
 
 fn ensure_tk_keys(s: &SmpSession) {
     if TK_KEYS_READY {
