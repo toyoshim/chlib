@@ -1,13 +1,21 @@
 # chlib
 
-CH559 Peripheral Library (Aun & C).
-
-## Build/Test Status
+CH559 Peripheral Library written in [Aun](https://github.com/toyoshim-i/aun).
 
 ![Aun CI](https://github.com/toyoshim/chlib/actions/workflows/aun.yml/badge.svg)
-![C/C++ CI](https://github.com/toyoshim/chlib/actions/workflows/c-cpp.yml/badge.svg)
 
-## Aun Build & Test
+> **Note (Legacy C version)**: The previous C / SDCC implementation is preserved on the [`legacy`](https://github.com/toyoshim/chlib/tree/legacy) branch.
+
+## About Aun
+
+[Aun](https://github.com/toyoshim-i/aun) is a systems programming language and whole-program optimizing toolchain designed for 8-bit microcontrollers and retro CPUs (such as MCS-51 / CH559 and Z80). Key features used in `chlib` include:
+
+- **8-bit-first type system**: explicit integer widths (`u8`, `u16`, `u32`, `bool`) with no implicit promotion, ranged types (`T in a..=b`), and bit-packed `#[bits]` structs.
+- **First-class state machines**: built-in `machine` / `state` / `transitions` with compile-time transition checking and state-scoped payloads.
+- **Static memory layout (*Uchiguri*)**: explicit Harvard memory spaces (`Data`, `XData`, `Sfr`, `Sbit`, `Code`), whole-program static RAM overlay allocation without stack frames, and compile-time stack-depth verification.
+- **ISR safety & integrated testing**: `#[interrupt]` / `#[owned_by(...)]` / lock-free `Queue<T, N>` contracts, plus a built-in host IR interpreter (`aun test`).
+
+## Build & Test
 
 ### Prerequisites
 
@@ -46,7 +54,7 @@ Outputs (`.ihx`, `.bin`, `.asm`, `.sym`) are written to `example/build/aun/`.
 
 ### Run `sim559` Hardware-Simulation Tests
 
-The `sim_tests` crate compiles the Aun modules and examples for CH559 (MCS-51), executes them on `third_party/sim559`, and verifies behavior against SDCC baselines:
+The `sim_tests` crate compiles the Aun modules and examples for CH559 (MCS-51) and executes them on [sim559](https://github.com/toyoshim-i/sim559) (`third_party/sim559`):
 
 ```sh
 cd sim_tests
