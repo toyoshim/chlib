@@ -17,7 +17,7 @@ CH559 Peripheral Library written in [Aun](https://github.com/toyoshim-i/aun).
 
 ### Why Aun? (ROM Size & Speed vs Legacy C / SDCC 4.5.0)
 
-Across all 7 CH559 examples, Aun reduces total firmware ROM by **29.3% (-23.6 KB)** while also outperforming SDCC 4.5.0 in pure CPU compute speed (**1.80x faster** AES-128, faster I2C Timer0 ISR):
+Across all 7 CH559 examples, Aun reduces total firmware ROM by **32.2% (-25.3 KB)** while also outperforming SDCC 4.5.0 in pure CPU compute speed (**1.90x faster** AES-128, faster I2C Timer0 ISR):
 
 ![CH559 Firmware ROM Size: Aun vs C (SDCC 4.5.0)](docs/rom_size_comparison.svg)
 
