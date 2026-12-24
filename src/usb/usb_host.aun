@@ -76,6 +76,19 @@ const BOOT_SELECTED: u8 = 2u8;
 
 const AUTO_TOGGLE: u8 = B_UH_R_TOG | B_UH_R_AUTO_TOG | B_UH_T_TOG | B_UH_T_AUTO_TOG;
 
+// Optional transaction debug log hooks (zero overhead when not overridden).
+#[weak(usb_host_log_send)]
+pub fn usb_host_log_send(ep: u8, pid: u8, size: u8, buf: &[u8]) {}
+
+#[weak(usb_host_log_recv)]
+pub fn usb_host_log_recv(ep: u8, pid: u8, size: u8, buf: &[u8]) {}
+
+#[weak(usb_host_log_stall)]
+pub fn usb_host_log_stall() {}
+
+#[weak(usb_host_log_nak)]
+pub fn usb_host_log_nak() {}
+
 // Fixed even-aligned host DMA buffers in XRAM (0x1500..0x157F)
 const UH_RX_DMA_ADDR_H: u8 = 0x15u8;
 const UH_RX_DMA_ADDR_L: u8 = 0x00u8;
@@ -244,6 +257,7 @@ fn fill_setup(req_type: u8, req: u8, val: u16, idx: u16, len: u16) {
 
 fn host_transact_cont(hub: u8, tog: u8) {
     let pid: u8 = TX_EP_PID >> 4u8;
+    let mut tx_len: u8 = 0u8;
     if pid != USB_PID_IN {
         let n: u16 = if TX_SIZE < 64u16 { TX_SIZE } else { 64u16 };
         for i in 0u16..n {
@@ -255,10 +269,10 @@ fn host_transact_cont(hub: u8, tog: u8) {
         }
         TX_BUF_OFF = TX_BUF_OFF +% n;
         TX_SIZE = TX_SIZE -% n;
-        io_out(UH_TX_LEN, (n & 0xFFu16) as u8);
-    } else {
-        io_out(UH_TX_LEN, 0u8);
+        tx_len = (n & 0xFFu16) as u8;
     }
+    io_out(UH_TX_LEN, tx_len);
+    usb_host_log_send(TX_EP_PID & 0x0Fu8, pid, tx_len, &UH_TX_BUF);
     io_out(UH_EP_PID, TX_EP_PID);
     io_out(UH_RX_CTRL, tog);
     io_out(UH_TX_CTRL, tog);
@@ -803,10 +817,12 @@ fn step_hub(hub: u8) -> bool {
                 for i in 0u16..rx_len {
                     UH_BUF[TX_BUF_OFF +% i] = UH_RX_BUF[i];
                 }
+                usb_host_log_recv(TX_EP_PID & 0x0Fu8, pid, (rx_len & 0xFFu16) as u8, &UH_RX_BUF);
                 TX_BUF_OFF = TX_BUF_OFF +% rx_len;
                 TX_SIZE = TX_SIZE -% rx_len;
             }
             if token == USB_PID_STALL {
+                usb_host_log_stall();
                 unlock_tx(hub);
                 UH_BUF[0] = 0u8;
                 HUB_ST[h] = TX_RECV_STATE;
@@ -854,6 +870,7 @@ fn step_hub(hub: u8) -> bool {
                 return true;
             }
             if token == USB_PID_NAK {
+                usb_host_log_nak();
                 if DO_NOT_RETRY[h] {
                     HUB_ST[h] = TX_RECV_STATE;
                     return true;

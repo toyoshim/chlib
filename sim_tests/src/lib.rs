@@ -1091,6 +1091,78 @@ pub fn main() {
     }
 
     #[test]
+    fn phase4_usb_host_weak_log_hooks_on_sim559() {
+        let harness = r#"
+use ch559::*;
+use serial::*;
+use usb_host::*;
+
+#[space(Data)]
+static mut SEEN_MASK: u8 = 0u8;
+#[space(XData)]
+static mut DUMMY_BUF: [u8; 4] = [0xAAu8, 0xBBu8, 0xCCu8, 0xDDu8];
+
+#[override(usb_host_log_send)]
+fn on_send(ep: u8, pid: u8, size: u8, buf: &[u8]) {
+    if ep == 1u8 && pid == 0x0Du8 && size == 4u8 && buf[0] == 0xAAu8 {
+        SEEN_MASK = SEEN_MASK | 0x01u8;
+    }
+}
+
+#[override(usb_host_log_recv)]
+fn on_recv(ep: u8, pid: u8, size: u8, buf: &[u8]) {
+    if ep == 2u8 && pid == 0x09u8 && size == 2u8 && buf[1] == 0xBBu8 {
+        SEEN_MASK = SEEN_MASK | 0x02u8;
+    }
+}
+
+#[override(usb_host_log_stall)]
+fn on_stall() {
+    SEEN_MASK = SEEN_MASK | 0x04u8;
+}
+
+#[override(usb_host_log_nak)]
+fn on_nak() {
+    SEEN_MASK = SEEN_MASK | 0x08u8;
+}
+
+pub fn main() {
+    ch559_initialize();
+    usb_host_init(USE_HUB0 | USE_HUB1);
+
+    usb_host_log_send(1u8, 0x0Du8, 4u8, &DUMMY_BUF);
+    usb_host_log_recv(2u8, 0x09u8, 2u8, &DUMMY_BUF);
+    usb_host_log_stall();
+    usb_host_log_nak();
+
+    if SEEN_MASK == 0x0Fu8 {
+        serial_println("WEAK_HOOKS:PASS");
+    } else {
+        serial_println("WEAK_HOOKS:FAIL");
+    }
+    loop {}
+}
+"#;
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/timer3.aun",
+            "src/usb/usb.aun",
+            "src/usb/usb_host.aun",
+        ];
+        for release in [false, true] {
+            let out = compile_aun_with_inline(&files, "usb_host_weak_hooks", harness, release);
+            let (_sim, tx, _cycles) = run_hex_uart0(&out.intel_hex, 500_000);
+            assert!(
+                tx.contains("WEAK_HOOKS:PASS"),
+                "usb_host weak hooks (release={release}) failed:\n{tx}"
+            );
+        }
+    }
+
+    #[test]
     fn phase4_hid_host_stack_and_parsers_on_sim559() {
         let harness = r#"
 use ch559::*;
