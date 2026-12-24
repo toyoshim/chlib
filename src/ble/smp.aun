@@ -114,7 +114,8 @@ fn random_fill(buf: &mut [u8], len: u8) {
     }
 }
 
-fn smp_c1(s: &SmpSession, r_msb: &[u8]) {
+fn smp_c1(s: &SmpSession, use_mrand: bool) {
+    let r_msb: &[u8] = if use_mrand { &s.mrand } else { &s.srand };
     // p1 = pres(7) || preq(7) || rat(1) || iat(1), XORed with r_msb
     for i in 0u16..7u16 {
         SMP_TMP_BLK[i] = s.pres[i] ^ r_msb[i];
@@ -252,7 +253,7 @@ impl SmpSession {
                 copy_rev(&mut self.mconfirm, &pdu[1u16..], 16u8);
                 ensure_tk_keys(self);
                 random_fill(&mut self.srand, 16u8);
-                smp_c1(self, &self.srand);
+                smp_c1(self, false);
                 out[0] = SMP_OP_PAIRING_CONFIRM;
                 copy_rev(&mut out[1u16..], &SMP_TMP_OUT, 16u8);
                 self.smp_state = SmpState::AwaitingRandom;
@@ -263,7 +264,7 @@ impl SmpSession {
                     return smp_fail(out, SMP_PF_UNSPECIFIED);
                 }
                 copy_rev(&mut self.mrand, &pdu[1u16..], 16u8);
-                smp_c1(self, &self.mrand);
+                smp_c1(self, true);
                 for k in 0u8..16u8 {
                     if SMP_TMP_OUT[k as u16] != self.mconfirm[k as u16] {
                         self.smp_state = SmpState::Failed;
