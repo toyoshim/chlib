@@ -91,9 +91,7 @@ pub fn delay_us(us: u32) {
 }
 
 pub fn delay_ms(ms: u32) {
-    let mut i: u32 = 0u32;
-    while i < ms {
+    for _i in 0u32..ms {
         delay_us(1000u32);
-        i = i +% 1u32;
     }
 }

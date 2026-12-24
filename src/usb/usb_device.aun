@@ -95,13 +95,13 @@ const SRC_HID_RPT: u8 = 9u8;
 // USB ISR-owned state
 #[owned_by(Usb)]
 #[space(Data)]
-static mut UD_STATE: u8 = 0u8;
+static mut UD_STATE: UsbDeviceState = UsbDeviceState::Idle;
 #[owned_by(Usb)]
 #[space(Data)]
 static mut UD_FLAGS: u8 = 0u8;
 #[owned_by(Usb)]
 #[space(Data)]
-static mut UD_PROFILE: u8 = 0u8;
+static mut UD_PROFILE: UsbDeviceProfile = UsbDeviceProfile::Generic;
 #[owned_by(Usb)]
 #[space(Data)]
 static mut UD_CONFIG_VAL: u8 = 0u8;
@@ -150,20 +150,16 @@ static mut USB_EP2_RX_Q: Queue<u8, 64>;
 
 pub fn usb_device_set_device_desc(desc: &[u8]) {
     let n: u8 = desc.len() as| u8 in 0..=18;
-    let mut i: u8 = 0u8;
-    while i < n {
+    for i in 0u8..n {
         DESC_DEV[i as u16] = desc[i as u16];
-        i = i +% 1u8;
     }
     DESC_DEV_LEN = n;
 }
 
 pub fn usb_device_set_config_desc(desc: &[u8]) {
     let n: u8 = desc.len() as| u8 in 0..=128;
-    let mut i: u8 = 0u8;
-    while i < n {
+    for i in 0u8..n {
         DESC_CFG[i as u16] = desc[i as u16];
-        i = i +% 1u8;
     }
     DESC_CFG_LEN = n;
 }
@@ -204,10 +200,8 @@ pub fn usb_device_set_string_desc(index: u8, ascii: &const [u8]) {
 
 pub fn usb_device_set_hid_report_desc(desc: &[u8]) {
     let n: u8 = desc.len() as| u8 in 0..=128;
-    let mut i: u8 = 0u8;
-    while i < n {
+    for i in 0u8..n {
         DESC_HID_RPT[i as u16] = desc[i as u16];
-        i = i +% 1u8;
     }
     DESC_HID_RPT_LEN = n;
 }
@@ -215,10 +209,8 @@ pub fn usb_device_set_hid_report_desc(desc: &[u8]) {
 pub fn usb_device_set_hid_report(data: &[u8], len_in: u8) {
     let n: u8 = len_in as| u8 in 0..=64;
     critical {
-        let mut i: u8 = 0u8;
-        while i < n {
+        for i in 0u8..n {
             HID_REPORT_BUF[i as u16] = data[i as u16];
-            i = i +% 1u8;
         }
         HID_REPORT_LEN = n;
     }
@@ -349,14 +341,14 @@ fn usb_int() {
                         }
                         USB_SET_CONFIGURATION => {
                             UD_CONFIG_VAL = (LAST_VAL & 0xFFu16) as u8;
-                            UD_STATE = UsbDeviceState::Ready as u8;
+                            UD_STATE = UsbDeviceState::Ready;
                             handled = true;
                             in_place = true;
                             send_len = 0u8;
                         }
                         _ => {}
                     }
-                } else if UD_PROFILE == (UsbDeviceProfile::Cdc as u8) {
+                } else if UD_PROFILE == UsbDeviceProfile::Cdc {
                     CDC_LAST_CLASS_REQ = LAST_REQ;
                     if LAST_REQ_TYPE == (USB_REQ_DIR_IN | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_INTERFACE)
                         && LAST_REQ == USB_CDC_GET_LINE_CODING
@@ -374,7 +366,7 @@ fn usb_int() {
                         in_place = true;
                         send_len = 0u8;
                     }
-                } else if UD_PROFILE == (UsbDeviceProfile::Hid as u8)
+                } else if UD_PROFILE == UsbDeviceProfile::Hid
                     && (LAST_REQ_TYPE & USB_REQ_TYPE_MASK) == USB_REQ_TYPE_CLASS
                 {
                     if LAST_REQ == USB_HID_GET_REPORT {
@@ -434,7 +426,7 @@ fn usb_int() {
         } else if tok_ep == UIS_TOKEN_OUT {
             if (LAST_REQ_TYPE & USB_REQ_DIR_MASK) == USB_REQ_DIR_IN {
                 io_out(UEP0_CTRL, UEP_R_RES_ACK | UEP_T_RES_NAK);
-            } else if UD_PROFILE == (UsbDeviceProfile::Cdc as u8) {
+            } else if UD_PROFILE == UsbDeviceProfile::Cdc {
                 if CDC_LAST_CLASS_REQ == USB_CDC_SET_LINE_CODING && io_in(USB_RX_LEN) == 7u8 {
                     for i in 0u8..7u8 {
                         CDC_LINE_CODING[i as u16] = EP0_BUF[i as u16];
@@ -468,7 +460,7 @@ fn usb_int() {
         }
         io_out(USB_DEV_AD, 0x00u8);
         UD_CONFIG_VAL = 0u8;
-        UD_STATE = UsbDeviceState::Idle as u8;
+        UD_STATE = UsbDeviceState::Idle;
         SEND_SRC = SRC_NONE;
         SEND_OFF = 0u8;
         SEND_REM = 0u8;
@@ -485,8 +477,8 @@ pub fn usb_device_init(flags: u8, profile: UsbDeviceProfile) {
 
     critical {
         UD_FLAGS = flags;
-        UD_PROFILE = profile as u8;
-        UD_STATE = UsbDeviceState::Idle as u8;
+        UD_PROFILE = profile;
+        UD_STATE = UsbDeviceState::Idle;
         UD_CONFIG_VAL = 0u8;
         SEND_SRC = SRC_NONE;
         SEND_OFF = 0u8;
@@ -551,7 +543,7 @@ pub fn usb_device_init(flags: u8, profile: UsbDeviceProfile) {
     io_bit_out(IE, EA_BIT, true);
 }
 
-pub fn usb_device_state() -> u8 {
+pub fn usb_device_state() -> UsbDeviceState {
     critical {
         UD_STATE
     }
@@ -569,32 +561,27 @@ pub fn usb_device_is_ready_to_send(ep: u8) -> bool {
 
 pub fn usb_device_send(ep: u8, data: &[u8], len_in: u8) {
     let n: u8 = len_in as| u8 in 0..=64;
-    let mut i: u8 = 0u8;
     if ep == 0u8 {
-        while i < n {
+        for i in 0u8..n {
             EP0_BUF[i as u16] = data[i as u16];
-            i = i +% 1u8;
         }
         io_out(UEP0_T_LEN, n);
         io_out(UEP0_CTRL, (io_in(UEP0_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK);
     } else if ep == 1u8 {
-        while i < n {
+        for i in 0u8..n {
             EP1_BUF[i as u16] = data[i as u16];
-            i = i +% 1u8;
         }
         io_out(UEP1_T_LEN, n);
         io_out(UEP1_CTRL, (io_in(UEP1_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK);
     } else if ep == 2u8 {
-        while i < n {
+        for i in 0u8..n {
             EP2_BUF[i as u16] = data[i as u16];
-            i = i +% 1u8;
         }
         io_out(UEP2_T_LEN, n);
         io_out(UEP2_CTRL, (io_in(UEP2_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK);
     } else if ep == 3u8 {
-        while i < n {
+        for i in 0u8..n {
             EP3_BUF[i as u16] = data[i as u16];
-            i = i +% 1u8;
         }
         io_out(UEP3_T_LEN, n);
         io_out(UEP3_CTRL, (io_in(UEP3_CTRL) & (MASK_UEP_T_RES ^ 0xFFu8)) | UEP_T_RES_ACK);

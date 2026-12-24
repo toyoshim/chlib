@@ -76,7 +76,7 @@ static mut DEV_LAST_ACCESS: u16 = 0u16;
 
 // Main-thread configuration state.
 #[space(Data)]
-static mut I2C_MODE_CUR: u8 = 0u8;
+static mut I2C_MODE_CUR: I2cMode = I2cMode::Device;
 #[space(Data)]
 static mut I2C_BASE_IE: u8 = 0u8;
 #[space(Data)]
@@ -433,14 +433,14 @@ fn i2c_int_tmr0() {
 pub fn i2c_update_interrupt(new_ie: u8) {
     I2C_USER_IE = new_ie;
     let mut ie_val: u8 = new_ie;
-    if I2C_MODE_CUR == (I2cMode::Device as u8) {
+    if I2C_MODE_CUR == I2cMode::Device {
         ie_val = ie_val | I2C_BASE_IE;
     }
     gpio_enable_interrupt(ie_val, true);
 }
 
 pub fn i2c_set_mode(mode: I2cMode) -> bool {
-    I2C_MODE_CUR = mode as u8;
+    I2C_MODE_CUR = mode;
     if mode == I2cMode::Device {
         io_bit_out(IE, ET0_BIT, false);
         io_bit_out(P0, P0_1_BIT, false);
@@ -540,7 +540,7 @@ pub fn i2c_device_set_exclusive_raw(raw: u16) {
 
 pub fn i2c_device_set_user_ie(user_ie: u8) {
     I2C_USER_IE = user_ie;
-    if I2C_MODE_CUR == 0u8 {
+    if I2C_MODE_CUR == I2cMode::Device {
         gpio_enable_interrupt(I2C_BASE_IE | I2C_USER_IE, true);
     }
 }

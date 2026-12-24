@@ -1033,11 +1033,9 @@ pub fn usb_host_out(hub: u8, ep: u8, data: &[u8], size: u8) -> bool {
     if !usb_host_ready(hub) || !lock_tx(hub, addr) {
         return false;
     }
-    let mut i: u16 = 0u16;
     let sz: u16 = size as u16;
-    while i < sz {
+    for i in 0u16..sz {
         UH_BUF[i] = data[i];
-        i = i +% 1u16;
     }
     TX_STAGE = 2u8;
     let tog: u8 = if BULK_OUT_TOG[ep_slot(hub, ep)] != 0u8 { B_UH_T_TOG } else { 0u8 };

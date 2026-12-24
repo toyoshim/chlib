@@ -103,14 +103,12 @@ fn ensure_tk_keys(s: &SmpSession) {
 }
 
 fn random_fill(buf: &mut [u8], len: u8) {
-    let mut i: u8 = 0u8;
-    while i < len {
+    for i in 0u8..len {
         let t: u16 = timer3_tick_raw();
         let lo: u8 = (t & 0xFFu16) as u8;
         let hi: u8 = (t >> 8u16) as u8;
         buf[i as u16] = (lo ^ hi) ^ RANDOM_COUNTER;
         RANDOM_COUNTER = RANDOM_COUNTER +% RANDOM_COUNTER_STRIDE;
-        i = i +% 1u8;
     }
 }
 

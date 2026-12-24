@@ -59,10 +59,8 @@ fn fill_sub_command(uinfo: &mut UsbInfo, sub_cmd: u8, p0: u8, p1: u8, p2: u8, p3
     SW_CMD_BUF[8] = 0x40u8;
     SW_CMD_BUF[9] = 0x40u8;
     SW_CMD_BUF[10] = sub_cmd;
-    let mut i: u16 = 11u16;
-    while i < 64u16 {
+    for i in 11u16..64u16 {
         SW_CMD_BUF[i] = 0u8;
-        i = i +% 1u16;
     }
     if p_len >= 1u8 { SW_CMD_BUF[11] = p0; }
     if p_len >= 2u8 { SW_CMD_BUF[12] = p1; }

@@ -353,10 +353,8 @@ pub fn ble_peripheral_read_store_u8(off: u16) -> u8 {
 
 pub fn ble_peripheral_set_adv_data(data: &[u8], len: u8) {
     let n: u8 = len as| u8 in 0..=31;
-    let mut i: u8 = 0u8;
-    while i < n {
+    for i in 0u8..n {
         BLE_ADV_DATA[i as u16] = data[i as u16];
-        i = i +% 1u8;
     }
     BLE_ADV_LEN = n;
 }

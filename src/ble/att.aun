@@ -76,12 +76,10 @@ fn err_rsp(out: &mut [u8], req_op: u8, handle: u16, code: u8) -> u8 {
 }
 
 fn find_attr_idx(db: &[BleAttr], db_count: u8, handle: u16) -> u8 {
-    let mut i: u8 = 0u8;
-    while i < db_count {
+    for i in 0u8..db_count {
         if db[i as u16].handle == handle {
             return i;
         }
-        i = i +% 1u8;
     }
     0xFFu8
 }
