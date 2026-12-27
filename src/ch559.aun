@@ -67,18 +67,33 @@ pub fn ch559_initialize() {
     io_out(RESET_KEEP, 1u8);
 }
 
+extern "asm" {
+    fn chlib_delay_u8_us(us: u8 in dpl);
+}
+
+#[export_name = "_chlib_delay_u8_us"]
+#[naked]
+pub unsafe fn asm_chlib_delay_u8_us() {
+    // Calibrated for CH559 E8051 1T at Fsys = 48 MHz (48 cycles = 1 us).
+    asm!(
+        "mov a, dpl",
+        "jz _chlib_delay_u8_us_done",
+        "mov r7, a",
+        "_chlib_delay_u8_us_outer:",
+        "mov a, #0x08",
+        "_chlib_delay_u8_us_inner:",
+        "dec a",
+        "jnz _chlib_delay_u8_us_inner",
+        "nop",
+        "nop",
+        "djnz r7, _chlib_delay_u8_us_outer",
+        "_chlib_delay_u8_us_done:",
+        "ret"
+    );
+}
+
 pub fn delay_u8_us(us: u8) {
-    let mut n: u8 = us;
-    while n > 0u8 {
-        let mut inner: u8 = 8u8;
-        loop {
-            inner = inner -% 1u8;
-            if inner == 0u8 {
-                break;
-            }
-        }
-        n = n -% 1u8;
-    }
+    unsafe { chlib_delay_u8_us(us); }
 }
 
 pub fn delay_us(us: u32) {

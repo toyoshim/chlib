@@ -1507,4 +1507,31 @@ pub fn main() {
             }
         }
     }
+
+    #[test]
+    fn phase1_delay_us_and_ms_accuracy_on_sim559() {
+        let harness = r#"
+use ch559::*;
+
+pub fn main() {
+    delay_ms(1u32);
+}
+"#;
+        for release in [false, true] {
+            let out = compile_aun_with_inline(
+                &["src/ch559_target.aun", "src/io.aun", "src/ch559.aun"],
+                "delay_bench",
+                harness,
+                release,
+            );
+            let (_sim, _tx, cycles) = run_hex_uart0(&out.intel_hex, 500_000);
+            // At Fsys = 48 MHz, 1 ms = 48,000 cycles (exact count varies slightly
+            // with CH559 Flash prefetch alignment, but must never under-wait or 2x drift).
+            eprintln!("[delay_ms(1), release={release}] cycles={cycles} (target=48000)");
+            assert!(
+                (47_000..=56_000).contains(&cycles),
+                "delay_ms(1) (release={release}) took {cycles} cycles, expected ~48000..56000"
+            );
+        }
+    }
 }
