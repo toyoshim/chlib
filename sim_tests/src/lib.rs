@@ -1529,8 +1529,8 @@ pub fn main() {
             // with CH559 Flash prefetch alignment, but must never under-wait or 2x drift).
             eprintln!("[delay_ms(1), release={release}] cycles={cycles} (target=48000)");
             assert!(
-                (47_000..=56_000).contains(&cycles),
-                "delay_ms(1) (release={release}) took {cycles} cycles, expected ~48000..56000"
+                (48_000..=56_000).contains(&cycles),
+                "delay_ms(1) (release={release}) took {cycles} cycles, expected 48000..=56000"
             );
         }
     }

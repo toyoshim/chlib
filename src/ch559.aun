@@ -75,15 +75,26 @@ extern "asm" {
 #[naked]
 pub unsafe fn asm_chlib_delay_u8_us() {
     // Calibrated for CH559 E8051 1T at Fsys = 48 MHz (48 cycles = 1 us).
+    // On CH559, taken conditional jumps incur +1 cycle per odd target/PC.
+    // With N=7 inner iterations and 8 NOPs, one outer iteration takes:
+    //   even _outer: 2 + (7*1 + 6*4 + 2) + 8 + 5 = 48 cycles/us (exact)
+    //   odd  _outer: 2 + (7*1 + 6*5 + 2) + 8 + 5 = 54 cycles/us
+    // guaranteeing >= 1 us per tick regardless of linker code alignment.
     asm!(
         "mov a, dpl",
         "jz _chlib_delay_u8_us_done",
         "mov r7, a",
         "_chlib_delay_u8_us_outer:",
-        "mov a, #0x08",
+        "mov a, #0x07",
         "_chlib_delay_u8_us_inner:",
         "dec a",
         "jnz _chlib_delay_u8_us_inner",
+        "nop",
+        "nop",
+        "nop",
+        "nop",
+        "nop",
+        "nop",
         "nop",
         "nop",
         "djnz r7, _chlib_delay_u8_us_outer",
