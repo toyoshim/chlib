@@ -71,7 +71,7 @@ extern "asm" {
     fn chlib_delay_u8_us(us: u8 in dpl);
 }
 
-#[export_name = "_chlib_delay_u8_us"]
+#[export("_chlib_delay_u8_us")]
 #[naked]
 pub unsafe fn asm_chlib_delay_u8_us() {
     // Calibrated for CH559 E8051 1T at Fsys = 48 MHz (48 cycles = 1 us).
