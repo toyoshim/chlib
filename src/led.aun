@@ -124,7 +124,7 @@ machine LedCtrl {
     }
 }
 
-#[space(Data)]
+#[space(XData)]
 static mut LED: LedCtrl;
 
 pub fn led_init(port: u8 in 0..=4, pin: u8 in 0..=7, polarity: Level) {

@@ -111,21 +111,21 @@ static mut EP_MAX_PKT: [u16; 32] = [0u16; 32];
 #[space(XData)]
 static mut BULK_OUT_TOG: [u8; 32] = [0u8; 32];
 
-#[space(Data)]
+#[space(XData)]
 static mut UH_FLAGS: u8 = 0u8;
 #[space(Data)]
 static mut TX_LOCK: u8 = 0xFFu8; // 0xFF = unlocked, 0 or 1 = locked hub
 #[space(XData)]
 static mut TX_BUF_OFF: u16 = 0u16;
-#[space(Data)]
+#[space(XData)]
 static mut TX_BUF_IS_SETUP: bool = false;
 #[space(XData)]
 static mut TX_SIZE: u16 = 0u16;
-#[space(Data)]
+#[space(XData)]
 static mut TX_RECV_STATE: u8 = ST_IDLE;
-#[space(Data)]
+#[space(XData)]
 static mut TX_EP_PID: u8 = 0u8;
-#[space(Data)]
+#[space(XData)]
 static mut TX_STAGE: u8 = 0u8; // 0: setup, 1: status, 2: non-setup data
 #[space(XData)]
 static mut USER_REQ_SIZE: u16 = 0u16;
@@ -157,13 +157,13 @@ static mut HID_INTF_NO: [u8; 2] = [0xFFu8, 0xFFu8];
 #[space(XData)]
 static mut DO_NOT_RETRY: [bool; 2] = [false, false];
 
-#[space(Data)]
+#[space(XData)]
 static mut CUR_SET_ADDR: u8 = 0u8;
 #[space(XData)]
 static mut CUR_STR_LEN: u16 = 2u16;
 #[space(XData)]
 static mut CUR_CFG_LEN: u16 = 9u16;
-#[space(Data)]
+#[space(XData)]
 static mut CUR_CFG_VAL: u8 = 1u8;
 #[space(XData)]
 static mut CUR_HID_RPT_IDX: u16 = 0u16;
@@ -171,17 +171,17 @@ static mut CUR_HID_RPT_IDX: u16 = 0u16;
 static mut CUR_HID_RPT_LEN: u16 = 0u16;
 #[space(XData)]
 static mut CUR_HUB_DESC_LEN: u16 = 8u16;
-#[space(Data)]
+#[space(XData)]
 static mut CUR_PORT_IDX: u8 = 1u8;
 #[space(XData)]
 static mut STR_INDICES: [u8; 3] = [0u8, 0u8, 0u8];
 
 // Pending event produced by FSM step
-#[space(Data)]
+#[space(XData)]
 static mut PENDING_EV_KIND: UsbHostEventKind = UsbHostEventKind::None;
-#[space(Data)]
+#[space(XData)]
 static mut PENDING_EV_HUB: u8 = 0u8;
-#[space(Data)]
+#[space(XData)]
 static mut PENDING_EV_ARG: u8 = 0u8;
 #[space(XData)]
 static mut PENDING_EV_SIZE: u16 = 0u16;

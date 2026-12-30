@@ -53,31 +53,31 @@ const DESC_STR0: [u8; 4] = [4u8, USB_DESC_STRING, 0x09u8, 0x04u8];
 
 #[space(XData)]
 static mut DESC_DEV: [u8; 18] = [0u8; 18];
-#[space(Data)]
+#[space(XData)]
 static mut DESC_DEV_LEN: u8 = 0u8;
 #[space(XData)]
 static mut DESC_CFG: [u8; 128] = [0u8; 128];
-#[space(Data)]
+#[space(XData)]
 static mut DESC_CFG_LEN: u8 = 0u8;
 #[space(XData)]
 static mut DESC_QUAL: [u8; 10] = [0u8; 10];
-#[space(Data)]
+#[space(XData)]
 static mut DESC_QUAL_LEN: u8 = 0u8;
 #[space(XData)]
 static mut DESC_STR1: [u8; 68] = [0u8; 68];
-#[space(Data)]
+#[space(XData)]
 static mut DESC_STR1_LEN: u8 = 0u8;
 #[space(XData)]
 static mut DESC_STR2: [u8; 68] = [0u8; 68];
-#[space(Data)]
+#[space(XData)]
 static mut DESC_STR2_LEN: u8 = 0u8;
 #[space(XData)]
 static mut DESC_STR3: [u8; 68] = [0u8; 68];
-#[space(Data)]
+#[space(XData)]
 static mut DESC_STR3_LEN: u8 = 0u8;
 #[space(XData)]
 static mut DESC_HID_RPT: [u8; 128] = [0u8; 128];
-#[space(Data)]
+#[space(XData)]
 static mut DESC_HID_RPT_LEN: u8 = 0u8;
 
 // Descriptor source tags for multi-packet EP0 IN transfers
@@ -94,39 +94,39 @@ const SRC_HID_RPT: u8 = 9u8;
 
 // USB ISR-owned state
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut UD_STATE: UsbDeviceState = UsbDeviceState::Idle;
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut UD_FLAGS: u8 = 0u8;
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut UD_PROFILE: UsbDeviceProfile = UsbDeviceProfile::Generic;
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut UD_CONFIG_VAL: u8 = 0u8;
 
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut LAST_REQ_TYPE: u8 = 0u8;
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut LAST_REQ: u8 = 0u8;
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut LAST_VAL: u16 = 0u16;
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut LAST_LEN: u16 = 0u16;
 
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut SEND_SRC: u8 = SRC_NONE;
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut SEND_OFF: u8 = 0u8;
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut SEND_REM: u8 = 0u8;
 
 // CDC ACM line coding state: 115200 bps, 1 stop bit, no parity, 8 data bits
@@ -134,7 +134,7 @@ static mut SEND_REM: u8 = 0u8;
 #[space(XData)]
 static mut CDC_LINE_CODING: [u8; 7] = [0x00u8, 0xC2u8, 0x01u8, 0x00u8, 0u8, 0u8, 8u8];
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut CDC_LAST_CLASS_REQ: u8 = 0u8;
 
 // HID GET_REPORT snapshot buffer
@@ -142,7 +142,7 @@ static mut CDC_LAST_CLASS_REQ: u8 = 0u8;
 #[space(XData)]
 static mut HID_REPORT_BUF: [u8; 64] = [0u8; 64];
 #[owned_by(Usb)]
-#[space(Data)]
+#[space(XData)]
 static mut HID_REPORT_LEN: u8 = 0u8;
 
 // Lock-free bulk OUT receive queue (EP2 OUT -> main thread)

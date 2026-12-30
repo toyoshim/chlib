@@ -9,7 +9,7 @@ const FLASH_SIZE: u16 = 0x0400u16;
 const DATA_FLASH_BASE: u16 = 0xF000u16;
 const CODE_FLASH_BASE: u16 = 0xEC00u16;
 
-#[space(Data)]
+#[space(XData)]
 static mut FLASH_MAGIC: u32 = 0u32;
 
 extern "asm" {
