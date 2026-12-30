@@ -114,7 +114,12 @@ pub const P0_3_BIT: u8 = 3u8; // P0
 pub const TR0_BIT: u8 = 4u8; // TCON
 pub const TR1_BIT: u8 = 6u8; // TCON
 pub const P1_0_BIT: u8 = 0u8; // P1
+pub const P1_4_BIT: u8 = 4u8; // P1
 pub const P1_5_BIT: u8 = 5u8; // P1
+pub const P2_4_BIT: u8 = 4u8; // P2
+pub const P2_5_BIT: u8 = 5u8; // P2
+pub const P2_6_BIT: u8 = 6u8; // P2
+pub const P3_5_BIT: u8 = 5u8; // P3
 pub const TI_BIT: u8 = 1u8; // SCON
 pub const REN_BIT: u8 = 4u8; // SCON
 pub const SM1_BIT: u8 = 6u8; // SCON
@@ -184,6 +189,12 @@ pub const ROM_STATUS_OK: u8 = 0xC0u8;
 
 // GPIO Interrupts
 pub const B_IE_IO_EDGE: u8 = 0x80u8;
+pub const B_IE_RXD1_LO: u8 = 0x40u8;
+pub const B_IE_P5_5_HI: u8 = 0x20u8;
+pub const B_IE_P1_4_LO: u8 = 0x10u8;
+pub const B_IE_P0_3_LO: u8 = 0x08u8;
+pub const B_IE_P5_7_HI: u8 = 0x04u8;
+pub const B_IE_P4_1_LO: u8 = 0x02u8;
 pub const B_IE_RXD0_LO: u8 = 0x01u8;
 
 // USB XRAM-mapped MMIO registers (0x2446..0x244F)

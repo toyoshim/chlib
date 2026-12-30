@@ -1509,6 +1509,249 @@ pub fn main() {
     }
 
     #[test]
+    fn phase2_i2c_device_weak_hooks_and_exclusive_gpio_on_sim559() {
+        use sim559::peripherals::gpio::PinDrive;
+
+        let harness = r#"
+use ch559::*;
+use gpio::*;
+use i2c::*;
+use io::*;
+use serial::*;
+use timer3::*;
+
+#[owned_by(Gpio)]
+#[space(Data)]
+static mut USER_IRQ_COUNT: u8 = 0u8;
+#[owned_by(Gpio)]
+#[space(Data)]
+static mut DEV_ADDR_CUR: u8 = 0u8;
+#[owned_by(Gpio)]
+#[space(Data)]
+static mut DEV_REG: u8 = 0u8;
+
+#[override(i2c_gpio_user_isr)]
+#[requires(di)]
+fn on_user_gpio() {
+    USER_IRQ_COUNT = USER_IRQ_COUNT +% 1u8;
+    io_out(P2, USER_IRQ_COUNT);
+}
+
+#[override(i2c_dev_on_start)]
+#[requires(di)]
+fn on_i2c_start(addr: u8, _dir: I2cDir) -> bool {
+    if addr != 0x58u8 && addr != 0x08u8 {
+        return false;
+    }
+    DEV_ADDR_CUR = addr;
+    true
+}
+
+#[override(i2c_dev_on_write)]
+#[requires(di)]
+fn on_i2c_write(data: u8) -> bool {
+    if DEV_ADDR_CUR == 0x58u8 {
+        DEV_REG = data;
+    }
+    true
+}
+
+#[override(i2c_dev_on_read)]
+#[requires(di)]
+fn on_i2c_read(out: &mut u8) -> bool {
+    if DEV_ADDR_CUR == 0x08u8 {
+        *out = 0xA5u8;
+        return true;
+    }
+    *out = 0x10u8 +% DEV_REG;
+    DEV_REG = DEV_REG +% 1u8;
+    true
+}
+
+#[override(i2c_dev_on_end)]
+#[requires(di)]
+fn on_i2c_end() {}
+
+pub fn main() {
+    ch559_initialize();
+    timer3_tick_init();
+    pin_mode(1u8, 4u8, PinMode::InputPullup);
+    for b in 0u8..8u8 {
+        pin_mode(2u8, b as| u8 in 0..=7, PinMode::Output);
+    }
+    io_out(P2, 0u8);
+    let _ok: bool = i2c_init_device(I2cSda::P0_2, 0u8, 0xFFu8);
+    // 100ms exclusive window (1600 ticks @ 16kHz)
+    i2c_device_set_exclusive_raw(1600u16);
+    i2c_update_interrupt(B_IE_P1_4_LO);
+    serial_println("I2C_HOOKS:READY");
+    loop {}
+}
+"#;
+        let files = [
+            "src/ch559_target.aun",
+            "src/io.aun",
+            "src/ch559.aun",
+            "src/serial.aun",
+            "src/gpio.aun",
+            "src/timer3.aun",
+            "src/i2c.aun",
+        ];
+
+        // Helper closures for bit-banging I2C master on P1.0/P0.2 (SDA) and P0.1 (SCL)
+        fn set_sda(sim: &mut Simulator, high: bool) {
+            let d = if high { PinDrive::Floating } else { PinDrive::Low };
+            sim.peripherals.gpio.set_external(1, 0, d);
+            sim.peripherals.gpio.set_external(0, 2, d);
+        }
+        fn set_scl(sim: &mut Simulator, high: bool) {
+            let d = if high { PinDrive::Floating } else { PinDrive::Low };
+            sim.peripherals.gpio.set_external(0, 1, d);
+        }
+        fn step_us(sim: &mut Simulator, us: f64) {
+            sim.run(RunConfig {
+                duration_us: Some(us),
+                stop_on_halt: false,
+                ..Default::default()
+            });
+        }
+        fn wait_scl_high(sim: &mut Simulator) {
+            set_scl(sim, true);
+            for _ in 0..200 {
+                step_us(sim, 1.0);
+                if sim.peripherals.gpio.resolve_pin(0, 1).to_bool() {
+                    return;
+                }
+            }
+            panic!("I2C slave clock-stretch timeout");
+        }
+        fn i2c_start(sim: &mut Simulator) {
+            set_sda(sim, true);
+            set_scl(sim, true);
+            step_us(sim, 5.0);
+            set_sda(sim, false);
+            step_us(sim, 5.0);
+            set_scl(sim, false);
+            step_us(sim, 5.0);
+        }
+        fn i2c_stop(sim: &mut Simulator) {
+            set_sda(sim, false);
+            step_us(sim, 5.0);
+            wait_scl_high(sim);
+            step_us(sim, 5.0);
+            set_sda(sim, true);
+            step_us(sim, 10.0);
+        }
+        fn i2c_write_byte(sim: &mut Simulator, byte: u8) -> bool {
+            for bit in (0..8).rev() {
+                set_sda(sim, ((byte >> bit) & 1) != 0);
+                step_us(sim, 5.0);
+                wait_scl_high(sim);
+                step_us(sim, 5.0);
+                set_scl(sim, false);
+                step_us(sim, 5.0);
+            }
+            // ACK bit
+            set_sda(sim, true);
+            step_us(sim, 5.0);
+            wait_scl_high(sim);
+            step_us(sim, 5.0);
+            let ack = !sim.peripherals.gpio.resolve_pin(1, 0).to_bool();
+            set_scl(sim, false);
+            step_us(sim, 5.0);
+            ack
+        }
+        fn i2c_read_byte(sim: &mut Simulator, master_ack: bool) -> u8 {
+            set_sda(sim, true);
+            let mut v = 0u8;
+            for _ in 0..8 {
+                step_us(sim, 5.0);
+                wait_scl_high(sim);
+                step_us(sim, 5.0);
+                v = (v << 1) | u8::from(sim.peripherals.gpio.resolve_pin(1, 0).to_bool());
+                set_scl(sim, false);
+                step_us(sim, 5.0);
+            }
+            // Master ACK (Low) or NACK (High)
+            set_sda(sim, !master_ack);
+            step_us(sim, 5.0);
+            wait_scl_high(sim);
+            step_us(sim, 5.0);
+            set_scl(sim, false);
+            step_us(sim, 5.0);
+            set_sda(sim, true);
+            v
+        }
+        fn pulse_p1_4(sim: &mut Simulator) {
+            sim.peripherals.gpio.set_external(1, 4, PinDrive::Low);
+            step_us(sim, 10.0);
+            sim.peripherals.gpio.set_external(1, 4, PinDrive::Floating);
+            step_us(sim, 20.0);
+        }
+
+        for release in [false, true] {
+            let out = compile_aun_with_inline(&files, "i2c_hooks_test", harness, release);
+            let mut sim = Simulator::new();
+            sim.load_intel_hex(&out.intel_hex, true).expect("load hex");
+            set_sda(&mut sim, true);
+            set_scl(&mut sim, true);
+            sim.peripherals.gpio.set_external(1, 4, PinDrive::Floating);
+            step_us(&mut sim, 2000.0);
+            let tx = String::from_utf8_lossy(&sim.peripherals.uart0.tx_log).to_string();
+            assert!(tx.contains("I2C_HOOKS:READY"), "missing banner: {tx}");
+
+            // 1. Before any I2C access, user GPIO ISR MUST fire immediately (not blocked by exclusive_raw!)
+            pulse_p1_4(&mut sim);
+            assert_eq!(sim.peripherals.gpio.read_port_latch(2), 1, "release={release}: pre-I2C user IRQ");
+
+            // 2. Unknown address 0x42 must NACK
+            i2c_start(&mut sim);
+            assert!(!i2c_write_byte(&mut sim, 0x42 << 1), "release={release}: unknown addr should NACK");
+            i2c_stop(&mut sim);
+
+            // 3. Write reg=0x03 to 0x58, then Repeated START and read 2 bytes (0x13, 0x14)
+            i2c_start(&mut sim);
+            assert!(i2c_write_byte(&mut sim, (0x58 << 1) | 0), "release={release}: 0x58 write ACK");
+            assert!(i2c_write_byte(&mut sim, 0x03), "release={release}: reg=0x03 ACK");
+            // Repeated START
+            set_sda(&mut sim, true);
+            step_us(&mut sim, 5.0);
+            wait_scl_high(&mut sim);
+            step_us(&mut sim, 5.0);
+            set_sda(&mut sim, false);
+            step_us(&mut sim, 5.0);
+            set_scl(&mut sim, false);
+            step_us(&mut sim, 5.0);
+            assert!(i2c_write_byte(&mut sim, (0x58 << 1) | 1), "release={release}: 0x58 read ACK");
+            let b0 = i2c_read_byte(&mut sim, true);
+            let b1 = i2c_read_byte(&mut sim, false);
+            i2c_stop(&mut sim);
+            assert_eq!((b0, b1), (0x13, 0x14), "release={release}: 0x58 register auto-inc read");
+
+            // 4. Second address 0x08 (FACES) returns 0xA5
+            i2c_start(&mut sim);
+            assert!(i2c_write_byte(&mut sim, (0x08 << 1) | 1), "release={release}: 0x08 read ACK");
+            let faces = i2c_read_byte(&mut sim, false);
+            i2c_stop(&mut sim);
+            assert_eq!(faces, 0xA5, "release={release}: 0x08 FACES read");
+
+            // 5. Immediately after I2C access (<100ms), user GPIO ISR must be suppressed
+            pulse_p1_4(&mut sim);
+            assert_eq!(sim.peripherals.gpio.read_port_latch(2), 1, "release={release}: user IRQ suppressed during exclusive window");
+
+            // 6. After 120ms (>100ms exclusive window), user GPIO ISR must resume
+            step_us(&mut sim, 120_000.0);
+            pulse_p1_4(&mut sim);
+            assert_eq!(sim.peripherals.gpio.read_port_latch(2), 2, "release={release}: user IRQ resumes after exclusive window");
+
+            // 7. After wrapping Timer3 (1s later), user GPIO ISR must remain enabled (no wraparound lockup)
+            step_us(&mut sim, 1_000_000.0);
+            pulse_p1_4(&mut sim);
+            assert_eq!(sim.peripherals.gpio.read_port_latch(2), 3, "release={release}: user IRQ stays active after 1s Timer3 wrap");
+        }
+    }
+
+    #[test]
     fn phase1_delay_us_and_ms_accuracy_on_sim559() {
         let harness = r#"
 use ch559::*;
