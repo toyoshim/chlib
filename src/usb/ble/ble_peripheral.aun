@@ -44,6 +44,7 @@ const TX_ACT_SENT: u8 = 2u8;
 
 machine BleTransport {
     hub: u8,
+    act: u8,
 
     state Disconnected;
     state Detected;
@@ -76,39 +77,42 @@ machine BleTransport {
     }
 
     on Disconnected {
-        fn step_idle(&mut self) -> u8 { TX_ACT_NONE }
+        fn step_idle(&mut self) {
+            self.act = TX_ACT_NONE;
+        }
     }
 
     on Detected {
-        fn step_idle(&mut self) -> u8 {
+        fn step_idle(&mut self) {
+            self.act = TX_ACT_NONE;
             if usb_host_ready(self.hub) {
-                goto PollEvent;
-                return TX_ACT_BRINGUP;
+                self.act = TX_ACT_BRINGUP;
+                transit PollEvent;
             }
-            TX_ACT_NONE
         }
     }
 
     on PollEvent {
-        fn step_idle(&mut self) -> u8 {
+        fn step_idle(&mut self) {
+            self.act = TX_ACT_NONE;
             if usb_host_in(self.hub, EP_EVENT, IN_REQ_SIZE) {
-                goto PollAcl;
+                transit PollAcl;
             }
-            TX_ACT_NONE
         }
     }
 
     on PollAcl {
-        fn step_idle(&mut self) -> u8 {
+        fn step_idle(&mut self) {
+            self.act = TX_ACT_NONE;
             if usb_host_in(self.hub, EP_ACL, IN_REQ_SIZE) {
-                goto PollEvent;
+                transit PollEvent;
             }
-            TX_ACT_NONE
         }
     }
 
     on SendHci {
-        fn step_idle(&mut self) -> u8 {
+        fn step_idle(&mut self) {
+            self.act = TX_ACT_NONE;
             let req: UsbSetupReq = UsbSetupReq {
                 req_type: USB_REQ_DIR_OUT | USB_REQ_TYPE_CLASS | USB_REQ_RECPT_DEVICE,
                 request: 0u8,
@@ -117,20 +121,19 @@ machine BleTransport {
                 length: self.len as u16,
             };
             if usb_host_setup(self.hub, &req, &BLE_HCI_TX_BUF) {
-                goto PollEvent;
-                return TX_ACT_SENT;
+                self.act = TX_ACT_SENT;
+                transit PollEvent;
             }
-            TX_ACT_NONE
         }
     }
 
     on SendAcl {
-        fn step_idle(&mut self) -> u8 {
+        fn step_idle(&mut self) {
+            self.act = TX_ACT_NONE;
             if usb_host_out(self.hub, EP_ACL, &BLE_ACL_TX_BUF, self.len) {
-                goto PollEvent;
-                return TX_ACT_SENT;
+                self.act = TX_ACT_SENT;
+                transit PollEvent;
             }
-            TX_ACT_NONE
         }
     }
 }
@@ -383,7 +386,7 @@ fn stage_hci(len: u8) -> bool {
     if !BLE_TX.can_stage() {
         return false;
     }
-    BLE_TX.goto(SendHci { len: len });
+    BLE_TX.transit(SendHci { len: len });
     true
 }
 
@@ -391,7 +394,7 @@ fn stage_acl(len: u8) -> bool {
     if !BLE_TX.can_stage() {
         return false;
     }
-    BLE_TX.goto(SendAcl { len: len });
+    BLE_TX.transit(SendAcl { len: len });
     true
 }
 
@@ -614,8 +617,9 @@ fn handle_acl(size: u16) {
 }
 
 pub fn ble_peripheral_init(usb_host_flags: u8, adv_interval: u16, passkey: u32) {
-    BLE_TX.goto(Disconnected);
+    BLE_TX.transit(Disconnected);
     BLE_TX.hub = 0u8;
+    BLE_TX.act = TX_ACT_NONE;
     BLE_BRINGUP = BR_IDLE;
     BLE_FLAGS.encrypted = false;
     BLE_FLAGS.smp_p3_pending = false;
@@ -674,7 +678,7 @@ pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
         let h: u8 = uev.hub;
         if uev.kind == UsbHostEventKind::Disconnected {
             if h == BLE_TX.hub {
-                BLE_TX.goto(Disconnected);
+                BLE_TX.transit(Disconnected);
                 BLE_BRINGUP = BR_IDLE;
                 BLE_FLAGS.encrypted = false;
                 BLE_FLAGS.smp_p3_pending = false;
@@ -687,7 +691,7 @@ pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
                 && is_bt_iface(UH_BUF[4], UH_BUF[5], UH_BUF[6], vid)
             {
                 BLE_TX.hub = h;
-                BLE_TX.goto(Detected);
+                BLE_TX.transit(Detected);
             }
         } else if uev.kind == UsbHostEventKind::ConfigDesc {
             if is_state!(BLE_TX, BleTransport::Disconnected) || h == BLE_TX.hub {
@@ -706,7 +710,7 @@ pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
                             BLE_CAND_VID[h as u16],
                         ) {
                             BLE_TX.hub = h;
-                            BLE_TX.goto(Detected);
+                            BLE_TX.transit(Detected);
                             usb_host_set_hid_interface(h, UH_BUF[off +% 2u16]);
                             break;
                         }
@@ -732,7 +736,8 @@ pub fn ble_peripheral_poll_event(out_ev: &mut BlePeripheralEvent) -> bool {
         return false;
     }
 
-    let act: u8 = BLE_TX.step_idle();
+    BLE_TX.step_idle();
+    let act: u8 = BLE_TX.act;
     if act == TX_ACT_BRINGUP {
         BLE_BRINGUP = BR_RESET;
         send_bringup_step();

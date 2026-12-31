@@ -110,13 +110,13 @@ machine LedCtrl {
                 self.phase = self.phase +% 1u8;
                 if self.phase >= 20u8 {
                     self.drive(LED_END);
-                    goto Continuous;
+                    transit Continuous;
                 }
                 let idx: u16 = ((self.shot as u16) * 20u16) +% (self.phase as u16);
                 let st: u8 = LED_SHOTS[idx];
                 self.drive(st);
                 if st == LED_END {
-                    goto Continuous;
+                    transit Continuous;
                 }
                 self.start_ms = timer3_tick_msec();
             }
@@ -132,7 +132,7 @@ pub fn led_init(port: u8 in 0..=4, pin: u8 in 0..=7, polarity: Level) {
     LED.pin = pin;
     LED.mode = 0u8;
     LED.polarity = if polarity == Level::High { LED_ON } else { LED_OFF };
-    LED.goto(Continuous);
+    LED.transit(Continuous);
     pin_mode(port, pin, PinMode::Output);
     timer3_tick_init();
 }
@@ -142,7 +142,7 @@ pub fn led_mode(mode: LedMode) {
 }
 
 pub fn led_oneshot(shot: LedShot) {
-    LED.goto(OneShot {
+    LED.transit(OneShot {
         shot: shot as u8,
         phase: 0u8,
         start_ms: timer3_tick_msec(),
