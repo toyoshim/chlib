@@ -42,7 +42,7 @@
   <text x="24" y="53" font-size="12" fill="var(--muted)">All 7 examples compiled for CH559 (MCS-51, release / --opt-code-speed) — smaller is better</text>
 
   <rect x="524" y="21" width="12" height="12" rx="2" fill="var(--aun)"/>
-  <text x="542" y="31" font-size="12" font-weight="600" fill="var(--fg)">Aun (4e51fd65)</text>
+  <text x="542" y="31" font-size="12" font-weight="600" fill="var(--fg)">Aun (a7ec870c)</text>
   <rect x="646" y="21" width="12" height="12" rx="2" fill="var(--sdcc)"/>
   <text x="664" y="31" font-size="12" fill="var(--muted)">SDCC 4.5.0</text>
 
@@ -54,59 +54,59 @@
   <line x1="498" y1="90" x2="498" y2="314" stroke="var(--grid)" stroke-width="1" stroke-dasharray="3,3"/>
   <line x1="608" y1="90" x2="608" y2="314" stroke="var(--grid)" stroke-width="1" stroke-dasharray="3,3"/>
 
-  <!-- Row 1: timer3_example (1,031 vs 3,373 -> 45.4px vs 148.4px) -->
+  <!-- Row 1: timer3_example (948 vs 3,373 -> 41.7px vs 148.4px) -->
   <text x="24" y="113" font-size="12" class="mono" fill="var(--fg)">timer3_example</text>
-  <rect x="168" y="96" width="45.4" height="12" rx="2" fill="var(--aun)"/>
-  <text x="219" y="106" font-size="11" font-weight="600" class="mono" fill="var(--fg)">1,031 B</text>
+  <rect x="168" y="96" width="41.7" height="12" rx="2" fill="var(--aun)"/>
+  <text x="216" y="106" font-size="11" font-weight="600" class="mono" fill="var(--fg)">948 B</text>
   <rect x="168" y="111" width="148.4" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
   <text x="322" y="120" font-size="11" class="mono" fill="var(--muted)">3,373 B</text>
   <rect x="676" y="99" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
-  <text x="706" y="113" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-69.4%</text>
+  <text x="706" y="113" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-71.9%</text>
 
-  <!-- Row 2: i2c_host_example (2,905 vs 5,392 -> 127.8px vs 237.2px) -->
+  <!-- Row 2: i2c_host_example (3,419 vs 5,392 -> 150.4px vs 237.2px) -->
   <text x="24" y="150" font-size="12" class="mono" fill="var(--fg)">i2c_host_example</text>
-  <rect x="168" y="133" width="127.8" height="12" rx="2" fill="var(--aun)"/>
-  <text x="302" y="143" font-size="11" font-weight="600" class="mono" fill="var(--fg)">2,905 B</text>
+  <rect x="168" y="133" width="150.4" height="12" rx="2" fill="var(--aun)"/>
+  <text x="324" y="143" font-size="11" font-weight="600" class="mono" fill="var(--fg)">3,419 B</text>
   <rect x="168" y="148" width="237.2" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
   <text x="411" y="157" font-size="11" class="mono" fill="var(--muted)">5,392 B</text>
   <rect x="676" y="136" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
-  <text x="706" y="150" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-46.1%</text>
+  <text x="706" y="150" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-36.6%</text>
 
-  <!-- Row 3: i2c_device_example (3,174 vs 5,605 -> 139.7px vs 246.6px) -->
+  <!-- Row 3: i2c_device_example (3,675 vs 5,605 -> 161.7px vs 246.6px) -->
   <text x="24" y="187" font-size="12" class="mono" fill="var(--fg)">i2c_device_example</text>
-  <rect x="168" y="170" width="139.7" height="12" rx="2" fill="var(--aun)"/>
-  <text x="314" y="180" font-size="11" font-weight="600" class="mono" fill="var(--fg)">3,174 B</text>
+  <rect x="168" y="170" width="161.7" height="12" rx="2" fill="var(--aun)"/>
+  <text x="336" y="180" font-size="11" font-weight="600" class="mono" fill="var(--fg)">3,675 B</text>
   <rect x="168" y="185" width="246.6" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
   <text x="421" y="194" font-size="11" class="mono" fill="var(--muted)">5,605 B</text>
   <rect x="676" y="173" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
-  <text x="706" y="187" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-43.4%</text>
+  <text x="706" y="187" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-34.4%</text>
 
-  <!-- Row 4: aes_example (3,754 vs 6,577 -> 165.2px vs 289.4px) -->
+  <!-- Row 4: aes_example (3,608 vs 6,577 -> 158.8px vs 289.4px) -->
   <text x="24" y="224" font-size="12" class="mono" fill="var(--fg)">aes_example</text>
-  <rect x="168" y="207" width="165.2" height="12" rx="2" fill="var(--aun)"/>
-  <text x="339" y="217" font-size="11" font-weight="600" class="mono" fill="var(--fg)">3,754 B</text>
+  <rect x="168" y="207" width="158.8" height="12" rx="2" fill="var(--aun)"/>
+  <text x="333" y="217" font-size="11" font-weight="600" class="mono" fill="var(--fg)">3,608 B</text>
   <rect x="168" y="222" width="289.4" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
   <text x="463" y="231" font-size="11" class="mono" fill="var(--muted)">6,577 B</text>
   <rect x="676" y="210" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
-  <text x="706" y="224" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-42.9%</text>
+  <text x="706" y="224" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-45.1%</text>
 
-  <!-- Row 5: hid_example (4,526 vs 7,809 -> 199.1px vs 343.6px) -->
+  <!-- Row 5: hid_example (4,398 vs 7,809 -> 193.5px vs 343.6px) -->
   <text x="24" y="261" font-size="12" class="mono" fill="var(--fg)">hid_example</text>
-  <rect x="168" y="244" width="199.1" height="12" rx="2" fill="var(--aun)"/>
-  <text x="373" y="254" font-size="11" font-weight="600" class="mono" fill="var(--fg)">4,526 B</text>
+  <rect x="168" y="244" width="193.5" height="12" rx="2" fill="var(--aun)"/>
+  <text x="368" y="254" font-size="11" font-weight="600" class="mono" fill="var(--fg)">4,398 B</text>
   <rect x="168" y="259" width="343.6" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
   <text x="518" y="268" font-size="11" class="mono" fill="var(--muted)">7,809 B</text>
   <rect x="676" y="247" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
-  <text x="706" y="261" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-42.0%</text>
+  <text x="706" y="261" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-43.7%</text>
 
-  <!-- Row 6: cdc_example (4,921 vs 8,965 -> 216.5px vs 394.5px) -->
+  <!-- Row 6: cdc_example (4,751 vs 8,965 -> 209.0px vs 394.5px) -->
   <text x="24" y="298" font-size="12" class="mono" fill="var(--fg)">cdc_example</text>
-  <rect x="168" y="281" width="216.5" height="12" rx="2" fill="var(--aun)"/>
-  <text x="391" y="291" font-size="11" font-weight="600" class="mono" fill="var(--fg)">4,921 B</text>
+  <rect x="168" y="281" width="209.0" height="12" rx="2" fill="var(--aun)"/>
+  <text x="383" y="291" font-size="11" font-weight="600" class="mono" fill="var(--fg)">4,751 B</text>
   <rect x="168" y="296" width="394.5" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
   <text x="569" y="305" font-size="11" class="mono" fill="var(--muted)">8,965 B</text>
   <rect x="676" y="284" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
-  <text x="706" y="298" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-45.1%</text>
+  <text x="706" y="298" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-47.0%</text>
 
   <!-- Divider -->
   <line x1="24" y1="326" x2="736" y2="326" stroke="var(--grid)" stroke-width="1"/>
@@ -114,20 +114,20 @@
   <!-- Section 2: ble_example (scale: 0..48,000 B -> x=168..608, width=440px, 0.009167 px/B) -->
   <text x="24" y="346" font-size="11" font-weight="600" fill="var(--muted)">FULL BLE HID PERIPHERAL STACK (0 – 48 KB SCALE)</text>
   <text x="24" y="376" font-size="12" class="mono" fill="var(--fg)">ble_example</text>
-  <rect x="168" y="359" width="298.0" height="12" rx="2" fill="var(--aun)"/>
-  <text x="472" y="369" font-size="11" font-weight="600" class="mono" fill="var(--fg)">32,512 B</text>
+  <rect x="168" y="359" width="277.2" height="12" rx="2" fill="var(--aun)"/>
+  <text x="451" y="369" font-size="11" font-weight="600" class="mono" fill="var(--fg)">30,241 B</text>
   <rect x="168" y="374" width="392.3" height="10" rx="2" fill="var(--sdcc)" opacity="0.8"/>
   <text x="566" y="383" font-size="11" class="mono" fill="var(--muted)">42,791 B</text>
   <rect x="676" y="362" width="60" height="20" rx="10" fill="var(--pill-bg)"/>
-  <text x="706" y="376" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-24.0%</text>
+  <text x="706" y="376" font-size="11" font-weight="700" text-anchor="middle" class="mono" fill="var(--pill-fg)">-29.3%</text>
 
   <!-- Footer summary -->
   <line x1="24" y1="402" x2="736" y2="402" stroke="var(--card-border)" stroke-width="1"/>
   <text x="24" y="422" font-size="12" fill="var(--muted)">
-    Total (7 examples): <tspan font-weight="700" class="mono" fill="var(--fg)">52,823 B</tspan> vs <tspan class="mono">80,512 B</tspan>
-    <tspan font-weight="700" class="mono" fill="var(--good)"> (-34.4%, -27.0 KB)</tspan>
+    Total (7 examples): <tspan font-weight="700" class="mono" fill="var(--fg)">51,040 B</tspan> vs <tspan class="mono">80,512 B</tspan>
+    <tspan font-weight="700" class="mono" fill="var(--good)"> (-36.6%, -28.8 KB)</tspan>
   </text>
   <text x="24" y="438" font-size="11" fill="var(--muted)">
-    Pure CPU speed on sim559 — AES-128: <tspan font-weight="600" class="mono" fill="var(--fg)">62,765</tspan> vs <tspan class="mono">119,050 cyc</tspan> (<tspan font-weight="600" fill="var(--good)">1.90x faster</tspan>) · I2C Timer0 ISR: <tspan font-weight="600" class="mono" fill="var(--fg)">89.4</tspan> vs <tspan class="mono">93.4 cyc/IRQ</tspan>
+    Pure CPU speed on sim559 — AES-128: <tspan font-weight="600" class="mono" fill="var(--fg)">60,872</tspan> vs <tspan class="mono">119,050 cyc</tspan> (<tspan font-weight="600" fill="var(--good)">1.96x faster</tspan>) · I2C Timer0 ISR: <tspan font-weight="600" class="mono" fill="var(--fg)">91.9</tspan> vs <tspan class="mono">93.4 cyc/IRQ</tspan>
   </text>
 </svg>
