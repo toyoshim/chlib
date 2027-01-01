@@ -34,10 +34,13 @@ fn print_str_ln(s: &const [u8]) {
 }
 
 pub fn ch559_initialize() {
-    // Clock: Fosc = 12MHz, Fpll = 288MHz, Fsys = 288MHz / 6 = 48MHz
+    // Clock: Fosc = 12MHz, Fpll = 288MHz, Fsys = 288MHz / 6 = 48MHz.
+    // CH559's SAFE_MOD window only stays open for 13..23 system clock cycles,
+    // so pre-compute CLOCK_CFG before unlocking so both writes finish within ~7 cycles.
+    let next_clk: u8 = (io_in(CLOCK_CFG) & (MASK_SYS_CK_DIV ^ 0xFFu8)) | 6u8;
     enter_safe_mode();
-    io_out(CLOCK_CFG, (io_in(CLOCK_CFG) & (MASK_SYS_CK_DIV ^ 0xFFu8)) | 6u8);
-    io_out(PLL_CFG, (24u8 | (6u8 << 5u8)));
+    io_out(CLOCK_CFG, next_clk);
+    io_out(PLL_CFG, 24u8 | (6u8 << 5u8));
     leave_safe_mode();
 
     // UART0 115200 TX at P0.3
